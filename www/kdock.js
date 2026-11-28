@@ -30,9 +30,9 @@ const svg=k=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+P[k]+'</svg>';
 const NAV=[['','home','Home'],['discover/movie','movie','Movies'],['discover/series','tv','Series'],['discover/anime','anime','Anime'],['live','live','Live TV'],['library','lib','Library']];
 
 const root=D.createElement('div');root.id='kdn';
-root.innerHTML='<nav class="kdp" id="kdl2" aria-label="Main">'+NAV.map(([r,i,t])=>'<a class="kdi" href="#/'+r+'" data-r="'+r+'" aria-label="'+t+'" title="'+t+'">'+svg(i)+'<span>'+t+'</span></a>').join('')+'</nav>'+
+root.innerHTML='<nav class="kdp" id="kdl2" aria-label="Main"><i class="kdn-ind" aria-hidden="true"></i>'+NAV.map(([r,i,t])=>'<a class="kdi" href="#/'+r+'" data-r="'+r+'" aria-label="'+t+'" title="'+t+'">'+svg(i)+'<span>'+t+'</span></a>').join('')+'</nav>'+
  '<div class="kdp" id="kdr2">'+
-  '<div class="kds" id="kds"><button type="button" class="kdi" id="kds-b" aria-label="Search" title="Search">'+svg('search')+'</button><input id="kds-i" type="text" placeholder="Search movies, series, anime" autocomplete="off" spellcheck="false" aria-label="Search" tabindex="-1"><button type="button" class="kds-x" id="kds-x" aria-label="Clear search" hidden>'+svg('x')+'</button></div>'+
+  '<div class="kds" id="kds"><button type="button" class="kdi" id="kds-b" aria-label="Search" title="Search ( / )">'+svg('search')+'</button><input id="kds-i" type="text" placeholder="Search movies, series, anime" autocomplete="off" spellcheck="false" aria-label="Search" tabindex="-1"><kbd class="kds-k" aria-hidden="true">/</kbd><button type="button" class="kds-x" id="kds-x" aria-label="Clear search" hidden>'+svg('x')+'</button></div>'+
   '<button type="button" class="kdi" id="kdw" aria-label="Watch together" title="Watch together">'+svg('people')+'</button>'+
   '<button type="button" class="kdi" id="kdg" aria-label="Settings" title="Settings">'+svg('gear')+'</button>'+
   (APP?'':'<button type="button" class="kdi" id="kdl-b" aria-label="Get the app" title="Get the app">'+svg('down')+'</button>')+
@@ -40,17 +40,40 @@ root.innerHTML='<nav class="kdp" id="kdl2" aria-label="Main">'+NAV.map(([r,i,t])
  '</div>';
 D.body.append(root);
 
+/* ---------- sliding active pill indicator on desktop dock ---------- */
+const leftNav=Q('#kdl2',root),ind=Q('.kdn-ind',leftNav);
+let trackRaf=0;
+function place(snap){
+ if(!ind||!leftNav)return;
+ const a=Q('.kdi.on',leftNav);
+ if(!a||!leftNav.offsetParent){ind.style.opacity='0';return}
+ const first=snap||ind.dataset.s!=='1';
+ if(first)ind.style.transition='none';
+ ind.style.opacity='1';
+ ind.style.width=a.offsetWidth+'px';
+ ind.style.transform='translateX('+a.offsetLeft+'px)';
+ if(first){void ind.offsetWidth;ind.style.transition='';ind.dataset.s='1'}
+}
+function track(ms=480){
+ cancelAnimationFrame(trackRaf);
+ const t0=performance.now();
+ (function step(){
+  place(false);
+  if(performance.now()-t0<ms)trackRaf=requestAnimationFrame(step);
+ })();
+}
+
 /* ---------- idle = compact, mouse over = expanded (no setting for it any more) ---------- */
 let hoverT=0;
 const apply=()=>{};
 {
  /* only the Home / Series pill opens the names; the profile and settings pill never does */
- const left=root.querySelector('#kdl2')||root;
- const on=()=>{clearTimeout(hoverT);root.classList.add('exp')},off=()=>{clearTimeout(hoverT);hoverT=setTimeout(()=>{if(!left.matches(':hover')&&!left.contains(document.activeElement))root.classList.remove('exp')},220)};
+ const left=leftNav||root;
+ const on=()=>{clearTimeout(hoverT);if(!root.classList.contains('exp')){root.classList.add('exp');track(500)}},off=()=>{clearTimeout(hoverT);hoverT=setTimeout(()=>{if(!left.matches(':hover')&&!left.contains(document.activeElement)&&root.classList.contains('exp')){root.classList.remove('exp');track(500)}},220)};
  left.addEventListener('pointerenter',on);left.addEventListener('pointerleave',off);
  left.addEventListener('focusin',on);left.addEventListener('focusout',off);
 }
-{const d0=window.KDockMode;window.KDockMode=function(){try{d0&&d0.apply(this,arguments)}catch{}apply()}}
+{const d0=window.KDockMode;window.KDockMode=function(){try{d0&&d0.apply(this,arguments)}catch{}apply();track(480)}}
 
 /* ---------- which tab is open ---------- */
 function mark(){
@@ -60,8 +83,10 @@ function mark(){
  root.classList.toggle('hide',/^(watch|profiles)$/.test(a));
  if(!/^search$/.test(a)&&D.activeElement!==si){si.value='';sx.hidden=true;box.classList.remove('open')}
  closePop();
+ track(460);
 }
-const avDraw=()=>{try{const e=Q('#kda em',root),s=avatarSvg(+LS.get('av',0));if(e&&e.innerHTML!==s)e.innerHTML=s}catch{}};
+let lastAv='';
+const avDraw=()=>{try{const n=String(+LS.get('av',0)||0);if(n===lastAv)return;const e=Q('#kda em',root);if(e){lastAv=n;e.innerHTML=avatarSvg(+n)}}catch{}};
 
 /* ---------- search: the icon opens a bar right here, nothing else opens ---------- */
 const box=Q('#kds',root),sb=Q('#kds-b',root),si=Q('#kds-i',root),sx=Q('#kds-x',root);
@@ -161,8 +186,11 @@ Q('#kdg',root).onclick=e=>{
 };
 
 /* ---------- Get the app (website only) is handled in kfix.js through #kdl-b ---------- */
+window.KDock={refresh(){lastAv='';avDraw()},track};
 
-mark();avDraw();
+mark();place(true);avDraw();
+if(D.fonts&&D.fonts.ready)D.fonts.ready.then(()=>place(true));
+addEventListener('resize',()=>place(true));
 addEventListener('hashchange',()=>{mark();avDraw()});
 setInterval(avDraw,2500);
 })();

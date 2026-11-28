@@ -61,40 +61,50 @@ function art(c){
  const acc=['','<g '+gl+'><circle cx="26.200" cy="29" r="5"/><circle cx="37.800" cy="29" r="5"/><path d="M31.200 29h1.600"/></g>','<g '+gl+'><rect x="21.200" y="25" width="10" height="8" rx="2.400"/><rect x="32.800" y="25" width="10" height="8" rx="2.400"/><path d="M31.200 28.600h1.600"/></g>','<path d="M20.500 26h23v3.600c0 3-2.200 4.400-5 4.400s-4.400-1.600-5.200-3.800h-2.600c-.8 2.200-2.400 3.800-5.200 3.800s-5-1.400-5-4.400z" fill="#15151a"/>','<path d="M17.500 30c-2-17 27-17 29 0" stroke="#2a2d3a" stroke-width="3" fill="none"/><rect x="14.600" y="28" width="5.200" height="9" rx="2.400" fill="#e63946"/><rect x="44.200" y="28" width="5.200" height="9" rx="2.400" fill="#e63946"/>','<circle cx="19" cy="34.600" r="1.500" fill="#ffd24d"/>','<path d="M17.600 25C17 8 47 8 46.400 25z" fill="#e63946"/><rect x="13" y="23.500" width="23" height="3.300" rx="1.600" fill="#b92d38"/>','<path d="M17.800 25C16 7 48 7 46.200 25z" fill="#2a9d8f"/><rect x="17" y="22.600" width="30" height="4.400" rx="2" fill="#238a7e"/><circle cx="32" cy="8" r="3" fill="#2a9d8f"/>'][c.acc];
  const collar=st===0?'<path d="M25 47c1.500 5 12.500 5 14 0" stroke="'+shade(cl,-34)+'" fill="none" stroke-width="1.600"/>':st===1?'<path d="M26 47l6 8 6-8z" fill="'+skd+'"/>':'<path d="M26 48c0 6 2 9 2 9M38 48c0 6-2 9-2 9" stroke="#fff" opacity=".75" stroke-width="1.300" fill="none"/>';
  const hood=st===2?'<path d="M19 51c1-9 8-12 13-12s12 3 13 12z" fill="'+shade(cl,-16)+'"/>':'';
- return '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="'+id+'" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+b[0]+'"/><stop offset="1" stop-color="'+b[1]+'"/></linearGradient></defs><rect width="64" height="64" fill="url(#'+id+')"/><circle cx="50" cy="12" r="22" fill="#fff" opacity=".08"/>'+back+hood+'<path d="M8 66C8 51 19 46 32 46s24 5 24 20z" fill="'+cl+'"/>'+collar+'<rect x="27" y="38" width="10" height="10" rx="4" fill="'+skd+'"/><ellipse cx="32" cy="29" rx="13.200" ry="15.200" fill="'+sk+'"/><circle cx="19" cy="30" r="3" fill="'+sk+'"/><circle cx="45" cy="30" r="3" fill="'+sk+'"/><circle cx="24" cy="35" r="2.600" fill="#ff7a8a" opacity=".2"/><circle cx="40" cy="35" r="2.600" fill="#ff7a8a" opacity=".2"/>'+eyes+brow+beard+mouth+front+acc+'</svg>';
+ return '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="'+id+'" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+b[0]+'"/><stop offset="1" stop-color="'+b[1]+'"/></linearGradient><radialGradient id="'+id+'h" cx=".28" cy=".16" r=".82"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="64" height="64" fill="url(#'+id+')"/><rect width="64" height="64" fill="url(#'+id+'h)"/><circle cx="52" cy="54" r="18" fill="#000" opacity=".08"/>'+back+hood+'<path d="M8 66C8 51 19 46 32 46s24 5 24 20z" fill="'+cl+'"/>'+collar+'<rect x="27" y="38" width="10" height="10" rx="4" fill="'+skd+'"/><ellipse cx="32" cy="29" rx="13.200" ry="15.200" fill="'+sk+'"/><circle cx="19" cy="30" r="3" fill="'+sk+'"/><circle cx="45" cy="30" r="3" fill="'+sk+'"/><circle cx="24" cy="35" r="2.600" fill="#ff7a8a" opacity=".24"/><circle cx="40" cy="35" r="2.600" fill="#ff7a8a" opacity=".24"/>'+eyes+brow+beard+mouth+front+acc+'</svg>';
 }
 const avatarSvg0=window.avatarSvg;
-window.avatarSvg=function(n){n=+n||0;if(n>=1000)return art(dec(n));return avatarSvg0?avatarSvg0(n):art(dec(1000+n*977))};
+window.__kCustomAvatar=n=>art(dec(n));
+window.avatarSvg=function(n){n=+n||0;if(n>=1000)return art(dec(n));if(window.__kPresetAvatar)return window.__kPresetAvatar(n);return avatarSvg0?avatarSvg0(n):art(dec(1000+n*977))};
 const AV=n=>window.avatarSvg(n);
 const myAv=()=>+(raw('av')?J(raw('av'),0):0)||0;
 
 /* ---- avatar builder ---- */
-const TABS=[['Hair',[['hair','Style','g'],['hc','Colour','s',HC]]],['Face',[['skin','Skin','s',SK],['beard','Facial hair','g'],['brow','Brows','g']]],['Eyes',[['eyes','Eyes','g']]],['Mouth',[['mouth','Mouth','g']]],['Extras',[['acc','Accessory','g']]],['Outfit',[['cloth','Outfit','g']]],['Background',[['bg','Background','sg']]]];
+const TABS=[['Presets',[['preset','Characters & Mascots','p']]],['Hair',[['hair','Style','g'],['hc','Colour','s',HC]]],['Face',[['skin','Skin','s',SK],['beard','Facial hair','g'],['brow','Brows','g']]],['Eyes',[['eyes','Eyes','g']]],['Mouth',[['mouth','Mouth','g']]],['Extras',[['acc','Accessory','g']]],['Outfit',[['cloth','Outfit','g']]],['Background',[['bg','Background','sg']]]];
 function openBuilder(start,done){
- let c=start>=1000?dec(start):rnd(),tab=0;
+ let preset=(start>=0&&start<(window.AV_COUNT||30))?+start:-1;
+ let c=start>=1000?dec(start):rnd(),tab=preset>=0?0:1;
  const o=D.createElement('div');o.className='kxo';
  o.innerHTML='<div class="kxb" role="dialog" aria-label="Avatar"><div class="kxb-h"><h3>Design your avatar</h3><button class="kxb-x" aria-label="Close">\u2715</button></div><div class="kxb-m"><div class="kxb-pv"><div class="kxa" id="kxpv"></div><button class="btn" id="kxrd" type="button">Surprise me</button></div><div class="kxb-r"><div class="kxb-tabs" id="kxtb"></div><div class="kxb-body" id="kxbd"></div></div></div><div class="kxb-f"><button class="btn" id="kxcn" type="button">Cancel</button><button class="btn p" id="kxsv" type="button">Save avatar</button></div></div>';
  D.body.append(o);requestAnimationFrame(()=>o.classList.add('on'));
  const close=()=>{o.classList.remove('on');setTimeout(()=>o.remove(),220)};
- const prev=()=>{Q('#kxpv',o).innerHTML=AV(enc(c))};
+ const curVal=()=>preset>=0?preset:enc(c);
+ const prev=()=>{Q('#kxpv',o).innerHTML=AV(curVal())};
  const body=()=>{
   Q('#kxtb',o).innerHTML=TABS.map((t,i)=>'<button type="button" data-t="'+i+'" class="'+(i===tab?'on':'')+'">'+t[0]+'</button>').join('');
   Q('#kxbd',o).innerHTML=TABS[tab][1].map(([k,label,kind,pal])=>{
    let items;
-   if(kind==='g')items=Array.from({length:SZ[KEY.indexOf(k)]},(_,i)=>'<button type="button" data-k="'+k+'" data-i="'+i+'" class="'+(c[k]===i?'on':'')+'" aria-label="'+label+' '+(i+1)+'">'+AV(enc({...c,[k]:i}))+'</button>').join('');
-   else if(kind==='s')items=pal.map((col,i)=>'<button type="button" data-k="'+k+'" data-i="'+i+'" class="'+(c[k]===i?'on':'')+'" style="background:'+col+'" aria-label="'+label+' '+(i+1)+'"></button>').join('');
-   else items=BG.map((g,i)=>'<button type="button" data-k="'+k+'" data-i="'+i+'" class="'+(c[k]===i?'on':'')+'" style="background:linear-gradient(135deg,'+g[0]+','+g[1]+')" aria-label="Background '+(i+1)+'"></button>').join('');
+   if(kind==='p'){
+    const cnt=window.AV_COUNT||30;
+    const people=Array.from({length:Math.min(16,cnt)},(_,i)=>'<button type="button" data-p="'+i+'" class="'+(preset===i?'on':'')+'" aria-label="Character '+(i+1)+'">'+AV(i)+'</button>').join('');
+    const mascots=Array.from({length:Math.max(0,cnt-16)},(_,j)=>{const i=16+j;return'<button type="button" data-p="'+i+'" class="'+(preset===i?'on':'')+'" aria-label="Mascot '+(j+1)+'">'+AV(i)+'</button>'}).join('');
+    return (mascots?'<h4>Mascots</h4><div class="kxb-gr">'+mascots+'</div>':'')+'<h4>Characters</h4><div class="kxb-gr">'+people+'</div>';
+   }
+   if(kind==='g')items=Array.from({length:SZ[KEY.indexOf(k)]},(_,i)=>'<button type="button" data-k="'+k+'" data-i="'+i+'" class="'+(preset<0&&c[k]===i?'on':'')+'" aria-label="'+label+' '+(i+1)+'">'+AV(enc({...c,[k]:i}))+'</button>').join('');
+   else if(kind==='s')items=pal.map((col,i)=>'<button type="button" data-k="'+k+'" data-i="'+i+'" class="'+(preset<0&&c[k]===i?'on':'')+'" style="background:'+col+'" aria-label="'+label+' '+(i+1)+'"></button>').join('');
+   else items=BG.map((g,i)=>'<button type="button" data-k="'+k+'" data-i="'+i+'" class="'+(preset<0&&c[k]===i?'on':'')+'" style="background:linear-gradient(135deg,'+g[0]+','+g[1]+')" aria-label="Background '+(i+1)+'"></button>').join('');
    return '<h4>'+label+'</h4><div class="kxb-gr'+(kind==='g'?'':' sw')+'">'+items+'</div>';
   }).join('');
  };
  o.addEventListener('click',e=>{
-  const t=e.target.closest('[data-t]'),g=e.target.closest('[data-k]');
+  const t=e.target.closest('[data-t]'),g=e.target.closest('[data-k]'),p=e.target.closest('[data-p]');
   if(t){tab=+t.dataset.t;body();return}
-  if(g){c[g.dataset.k]=+g.dataset.i;prev();QA('[data-k="'+g.dataset.k+'"]',o).forEach(b=>b.classList.toggle('on',b===g));
+  if(p){preset=+p.dataset.p;prev();QA('[data-p]',o).forEach(b=>b.classList.toggle('on',b===p));return}
+  if(g){preset=-1;c[g.dataset.k]=+g.dataset.i;prev();QA('[data-k="'+g.dataset.k+'"]',o).forEach(b=>b.classList.toggle('on',b===g));
    if(TABS[tab][1].some(x=>x[2]==='s'&&(x[0]==='hc'||x[0]==='skin'))&&(g.dataset.k==='hc'||g.dataset.k==='skin'))body();return}
   if(e.target===o||e.target.closest('.kxb-x')||e.target.closest('#kxcn'))return close();
-  if(e.target.closest('#kxrd')){c=rnd();prev();body();return}
-  if(e.target.closest('#kxsv')){const n=enc(c);close();done&&done(n)}
+  if(e.target.closest('#kxrd')){preset=-1;c=rnd();if(tab===0)tab=1;prev();body();return}
+  if(e.target.closest('#kxsv')){const n=curVal();close();done&&done(n)}
  });
  prev();body();
 }
@@ -125,11 +135,11 @@ function patchProfile(){
   const bar=D.createElement('div');bar.className='kxav';
   bar.innerHTML='<div class="kxa" id="kxcur">'+AV(myAv())+'</div><button class="btn p" id="kxcust" type="button">Customize avatar</button><button class="btn" id="kxsur" type="button">Surprise me</button>';
   hs.after(bar);
-  const apply=n=>{LS.set('av',n);const ab=Q('.pe .avb',pg);if(ab)ab.innerHTML=AV(n);Q('#kxcur',bar).innerHTML=AV(n);try{renderPm()}catch{}try{window.KDock&&KDock.refresh&&KDock.refresh()}catch{}};
+  const apply=n=>{LS.set('av',n);const ab=Q('.pe .avb',pg);if(ab)ab.innerHTML=AV(n);Q('#kxcur',bar).innerHTML=AV(n);try{renderPm()}catch{}try{window.KDock&&KDock.refresh&&KDock.refresh()}catch{}try{window.KxDock&&KxDock.sync&&KxDock.sync()}catch{}};
   Q('#kxcust',bar).onclick=()=>openBuilder(myAv(),apply);
   Q('#kxsur',bar).onclick=()=>apply(enc(rnd()));
   const cap=D.createElement('h2');cap.textContent='Quick picks';cap.style.marginTop='18px';grid.before(cap);
-  grid.addEventListener('click',()=>setTimeout(()=>{const n=myAv();const cur=Q('#kxcur',bar);if(cur)cur.innerHTML=AV(n)},60));
+  grid.addEventListener('click',()=>setTimeout(()=>{const n=myAv();const cur=Q('#kxcur',bar);if(cur)cur.innerHTML=AV(n);try{window.KDock&&KDock.refresh&&KDock.refresh()}catch{}try{window.KxDock&&KxDock.sync&&KxDock.sync()}catch{}},60));
  }
 }
 {const vp=V.profile;if(typeof vp==='function')V.profile=function(){const r=vp.apply(this,arguments);try{patchProfile()}catch{}return r}}
@@ -346,7 +356,7 @@ function buildDock(){
   const w=which();QA('.kxm-i',dk).forEach(b=>b.classList.toggle('on',b.dataset.n===w));
   const a=Q('.kxm-i.on',dk),bar=Q('.kxm-b',dk);
   if(a){bar.style.opacity=1;bar.style.width=a.offsetWidth+'px';bar.style.transform='translateX('+a.offsetLeft+'px)'}else bar.style.opacity=0;
-  const av=Q('#kxmav');if(av)av.innerHTML=AV(myAv());
+  const av=Q('#kxmav'),n=String(myAv());if(av&&av.dataset.av!==n){av.dataset.av=n;av.innerHTML=AV(+n)}
  };
  addEventListener('hashchange',()=>setTimeout(sync,30));addEventListener('resize',sync);
  new MutationObserver(()=>{if(dk.offsetWidth)sync()}).observe(APP()||D.body,{childList:true});

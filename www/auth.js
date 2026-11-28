@@ -92,7 +92,7 @@ V.profile=function(){
     <form id="af2" class="auth"><input class="t" id="ae" type="email" placeholder="Email" autocomplete="email" required><input class="t" id="ap" type="password" placeholder="Password (6+ characters)" autocomplete="current-password" minlength="6" required><div class="acts"><button class="btn p" id="si">Sign in</button><button class="btn" type="button" id="su">Create account</button></div><button class="klink" type="button" id="fp">Forgot password?</button></form>
    </div>`;
  app.innerHTML=`<div class="page"><h1>Edit profile</h1><div class="pe"><div class="avb">${avatarSvg(av)}</div><div class="pf"><label class="lbl">Name<input class="t" id="pn" value="${h(n)}" maxlength="30" placeholder="Your name"></label><label class="lbl">Email<input class="t" value="${h(USER?USER.email:'')}" placeholder="Guest · sign in to add an email" disabled></label></div></div>
-  <h2>Choose an avatar</h2><div class="avg">${Array.from({length:12},(_,i)=>`<button class="avs${i===av?' on':''}" data-a="${i}" aria-label="Avatar ${i+1}">${avatarSvg(i)}</button>`).join('')}</div>
+  <h2>Choose an avatar</h2><div class="avg">${Array.from({length:window.AV_COUNT||30},(_,i)=>`<button class="avs${i===av?' on':''}" data-a="${i}" aria-label="Avatar ${i+1}">${avatarSvg(i)}</button>`).join('')}</div>
   <h2>Account and sync</h2>${guestBlock}</div>`;
  $('#pn').oninput=e=>{LS.set('me',e.target.value.trim());renderPm()};
  app.querySelectorAll('.avs').forEach(b=>b.onclick=()=>{LS.set('av',+b.dataset.a);app.querySelectorAll('.avs').forEach(x=>x.classList.toggle('on',x===b));$('.pe .avb').innerHTML=avatarSvg(+b.dataset.a);renderPm()});
