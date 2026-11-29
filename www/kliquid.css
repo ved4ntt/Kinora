@@ -1,0 +1,58 @@
+/* Kinora liquid-glass dock: material, lens and hover highlight. Script: kliquid.js */
+
+/* ---------- the glass. The blur lives on a pseudo layer (not on the pill itself) so the lens, which is a child, can still see the page behind and bend it ---------- */
+html body #kdn .kdp,html body #kxm{
+ background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0) 42%);
+ -webkit-backdrop-filter:none;backdrop-filter:none;
+ border:1px solid rgba(255,255,255,.16);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.42),inset 0 -1px 0 rgba(255,255,255,.07),0 16px 44px rgba(0,0,0,.42);
+}
+html body #kdn .kdp{position:relative}
+html body #kdn .kdp::before,html body #kxm::before{
+ content:"";position:absolute;inset:0;z-index:0;border-radius:inherit;pointer-events:none;
+ background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.04) 50%,rgba(255,255,255,.08)),rgba(18,20,28,.26);
+ -webkit-backdrop-filter:blur(calc(var(--bl,30px)*.4)) saturate(1.9) brightness(1.1);
+ backdrop-filter:blur(calc(var(--bl,30px)*.4)) saturate(1.9) brightness(1.1);
+}
+/* the bright edge light that runs round a glass pill: strong at the top left, fading, back at the bottom right */
+html body #kdn .kdp::after,html body #kxm::after{
+ content:"";position:absolute;inset:0;z-index:2;border-radius:inherit;pointer-events:none;padding:1px;
+ background:linear-gradient(135deg,rgba(255,255,255,.8),rgba(255,255,255,.07) 32%,rgba(255,255,255,.04) 68%,rgba(255,255,255,.42));
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+ mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+}
+
+/* ---------- the tabs sit above the glass; the lens is the highlight now ---------- */
+html body #kdn .kdi,html body #kxm .kxm-i{position:relative;z-index:1}
+html body #kdn .kdi{color:#c9ced6;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+html body #kdn .kdi svg,html body #kxm .kxm-i svg{filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+html body #kdn .kdi:hover,html body #kdn .kdi.klq-peek,html body #kxm .kxm-i.klq-peek{color:#fff}
+html body #kdl2 .kdi.on{background:transparent;color:#fff}
+html body #kdn.exp #kdl2 .kdi:not(.on):hover{background:transparent}
+html body #kxm .kxm-i{color:#bcc2cc}
+html body #kxm .kxm-i.on,html body #kxm .kxm-i:hover{color:#fff}
+html body #kxm.klq .kxm-b{display:none}                     /* the old flat slider is replaced by the lens */
+#kdl2.klq,#kxm.klq{touch-action:none}                       /* so a finger can hold and slide the lens along the tabs */
+html body #kdl2.klq .kdi,html body #kxm.klq .kxm-i{-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+
+/* ---------- the lens ---------- */
+.klq-lens,.klq-hov{position:absolute;left:0;top:0;z-index:0;border-radius:99px;pointer-events:none;will-change:transform,width,height}
+#kxm .klq-lens,#kxm .klq-hov{border-radius:22px}
+.klq-lens{
+ opacity:0;transition:opacity .25s;transform-origin:50% 50%;
+ background:linear-gradient(180deg,rgba(255,255,255,.3) 0%,rgba(255,255,255,.07) 55%,rgba(255,255,255,.16) 100%);
+ /* frosted fallback; kliquid.js replaces it with the refracting filter where the browser can draw it */
+ -webkit-backdrop-filter:blur(.8px) saturate(1.8) brightness(1.14);backdrop-filter:blur(.8px) saturate(1.8) brightness(1.14);
+ box-shadow:inset 0 1.5px 1px rgba(255,255,255,.85),inset 0 -1.5px 2px rgba(255,255,255,.3),inset 5px 0 8px -4px rgba(255,255,255,.5),inset -5px 0 8px -4px rgba(255,255,255,.5),0 8px 22px rgba(0,0,0,.3),0 0 0 .5px rgba(255,255,255,.4);
+}
+.klq-lens.on{opacity:1}
+/* held: the lens lifts, glows and throws a longer shadow */
+.klq-lens.held{box-shadow:inset 0 1.5px 1px rgba(255,255,255,.95),inset 0 -2px 3px rgba(255,255,255,.4),inset 6px 0 10px -4px rgba(255,255,255,.6),inset -6px 0 10px -4px rgba(255,255,255,.6),0 14px 34px rgba(0,0,0,.42),0 0 26px rgba(255,255,255,.14),0 0 0 .5px rgba(255,255,255,.55)}
+
+/* ---------- hover: a soft highlight that glides from tab to tab ---------- */
+.klq-hov{opacity:0;background:rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.28);
+ transition:transform .38s cubic-bezier(.22,1.25,.36,1),width .38s cubic-bezier(.22,1.25,.36,1),height .3s,opacity .22s}
+.klq-hov.on{opacity:1}
+
+body.reduce .klq-lens,body.reduce .klq-hov{transition:none}
+@media(prefers-reduced-motion:reduce){.klq-lens,.klq-hov{transition:none}}
