@@ -1,0 +1,54 @@
+/* Kinora app feel: motion, press feedback, and glass for the app itself (the player's glass is v14.css / kpop.css). Script: kfeel.js */
+
+/* ---------- page motion ---------- */
+@keyframes kpg-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes kpg-fwd{from{opacity:0;transform:translateX(30px)}to{opacity:1;transform:none}}
+@keyframes kpg-back{from{opacity:0;transform:translateX(-30px)}to{opacity:1;transform:none}}
+#app.kenter>*{animation:kpg-in .42s var(--e,cubic-bezier(.2,.8,.2,1)) both}
+#app.kenter[data-dir=fwd]>*{animation-name:kpg-fwd}
+#app.kenter[data-dir=back]>*{animation-name:kpg-back}
+/* the two-pane settings page: its menu stays still, only the right side moves */
+@media(min-width:900px){#app.kenter>.k6{animation:none}}
+/* the same page drawn again (you changed a setting): no fade from nothing */
+#app.ksame>*,#app.ksame .k7m,#app.ksame .k7m>*{animation:none!important}
+
+/* ---------- loading: the page stays, a thin line runs on top ---------- */
+#app{transition:opacity .25s ease}
+#app.kbusy{opacity:.6}
+#kbar{position:fixed;left:0;right:0;top:0;height:2.5px;z-index:9999;pointer-events:none;opacity:0;transition:opacity .2s;overflow:hidden}
+html.kbusy #kbar{opacity:1}
+#kbar i{display:block;height:100%;width:38%;border-radius:3px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.95),transparent);animation:kbar 1s ease-in-out infinite}
+@keyframes kbar{from{transform:translateX(-100%)}to{transform:translateX(270%)}}
+
+/* ---------- the colour behind the glass ---------- */
+#kaur{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+#kaur::before{content:"";position:absolute;inset:-12%;background:
+ radial-gradient(42% 38% at 12% 6%,rgba(112,132,255,.20),transparent 70%),
+ radial-gradient(38% 34% at 90% 10%,rgba(255,112,170,.13),transparent 70%),
+ radial-gradient(48% 42% at 62% 104%,rgba(72,200,182,.12),transparent 72%);
+ animation:kdrift 40s ease-in-out infinite alternate;will-change:transform}
+@keyframes kdrift{to{transform:translate3d(2.5%,1.8%,0) scale(1.07)}}
+@media(hover:none),(prefers-reduced-motion:reduce){#kaur::before{animation:none;will-change:auto}}
+body.reduce #kaur::before{animation:none;will-change:auto}
+
+/* ---------- glass for the settings cards and menus (strength follows Settings > Look & feel; off = solid) ---------- */
+html body .k6.k7 .k6c,.k7hub .k7g{-webkit-backdrop-filter:var(--bf);backdrop-filter:var(--bf);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 12px 36px rgba(0,0,0,.28)}
+.k7n button{-webkit-backdrop-filter:var(--bf);backdrop-filter:var(--bf)}
+.k7n button.on{box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 6px 20px rgba(0,0,0,.25)}
+html body .k6.k7 .k6r:hover{background:rgba(255,255,255,.07)}
+
+/* ---------- press feedback and smoother state changes ---------- */
+.btn,.ch,.stream,.ep,.k6r,.k7n button,.k7hub button{transition-property:background,border-color,color,transform,box-shadow,opacity;transition-duration:.2s;transition-timing-function:var(--e,cubic-bezier(.2,.8,.2,1))}
+.btn:active,.ch:active,.stream:active,.ep:active,.k6r:active,.k7hub button:active{transform:scale(.97)}
+.k6t{transition:background .28s,box-shadow .28s}
+.k6t::after,.k6t i{transition:transform .34s cubic-bezier(.3,1.4,.5,1)}
+
+/* ---------- it is an app, not a web page ---------- */
+html{-webkit-tap-highlight-color:transparent}
+body{overscroll-behavior-y:none}
+button,.btn,.ch,.k6r,.k7n,.grp,#dock,.card,.stream,.ep,.tabs{-webkit-user-select:none;user-select:none}
+img{-webkit-user-drag:none}
+input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text}
+
+/* ---------- settings on phones: the section labels (HOME, POSTERS...) were drawn at 28px by an old rule meant for page titles; same small caps as on desktop ---------- */
+@media(max-width:760px){html body .k6 h4.k6h{font-size:12.5px!important;line-height:1!important;letter-spacing:.14em!important;margin:26px 6px 10px!important}}
