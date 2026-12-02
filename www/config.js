@@ -5,7 +5,7 @@
                    Leave it empty to use the normal Supabase redirect sign-in.
    deepLink        where the Windows and Android apps return after Google sign-in (add it to Supabase > Authentication > URL Configuration > Redirect URLs) */
 window.KINORA_CONFIG={
-  siteUrl:'https://kinor4.vercel.app',
+  siteUrl:(typeof location!=='undefined'&&/^https?:$/.test(location.protocol)&&!/^(localhost|127\.0\.0\.1)$/.test(location.hostname))?location.origin:'https://kinor4.vercel.app',
   appName:'Kinora',
   deepLink:'kinora://auth',
   googleClientId:'286829733855-kv3sr70pfha0480rmm3kqb7ua2vgj6po.apps.googleusercontent.com',

@@ -81,10 +81,11 @@ const rank=(p,sel,pref,bad)=>{
  const ps=pref&&window.KSrc?-window.KSrc.score(p.raw,pref):0;
  const hd=((CFG().hdr===true)===!!(p.hdr||p.dv))?0:1,hv=(!HEVC_OK&&p.hevc)?1:0,pr=provRank(p),bd=bad&&bad.has(p.key)?1:0;
  // App clients let learned startup speed outrank provider preference; web keeps provider-first ordering.
- /* KFit (ksource.js): clean copies first, then what keeps up with the measured speed, then files not squeezed too hard, then the biggest that fits */
- const [jk,ft,sv,sz]=window.KFit?KFit.keys(p):[0,0,0,0];
+ /* KFit (ksource.js): clean copies first, then what keeps up with the measured speed, then files not squeezed too hard, then highest bitrate/size that fits */
+ const [jk,ft,sv,sz,sz2]=window.KFit?KFit.keys(p):[0,0,0,0,0];
  const cr=window.KCaps&&KCaps.risk?KCaps.risk(p):0; /* kdev.js: Dolby Vision files with no HDR10 layer on a device with no Dolby Vision decoder, AV1 on a device without it */
- return sel.pf?[bd,jk,(ft>=2?1:0),lm,pr,hv,qd,cr,ft,sv,ps,sz,hd,webScore(p),p.q?0:1]:[bd,jk,lm,qd,cr,ft,sv,ps,sz,hd,hv,pr,webScore(p),p.q?0:1];
+ const mTier=pr===0?0:pr>=500?2:1;
+ return sel.pf?[bd,jk,(ft>=2?1:0),lm,mTier,hv,qd,cr,ft,sv,ps,sz,sz2,hd,pr,webScore(p),p.q?0:1]:[bd,jk,lm,qd,cr,ft,sv,ps,sz,sz2,hd,hv,pr,webScore(p),p.q?0:1];
 };
 const cmp=(a,b)=>{for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]-b[i];return 0};
 
@@ -389,7 +390,8 @@ let kkh=null;
 
 V.watch=async function(type,id,vid){
  id=decodeURIComponent(id);vid=vid?decodeURIComponent(vid):'';
- if(window.KEmbed&&KEmbed.should&&KEmbed.should(type)){app.innerHTML=LD;KEmbed.open(type,id,vid);return}
+ const skipEmb=!!window.__kSkipEmbed;window.__kSkipEmbed=0;
+ if(!skipEmb&&window.KEmbed&&KEmbed.should&&KEmbed.should(type)){app.innerHTML=LD;KEmbed.open(type,id,vid);return}
  const token=window.__kw={};
  if(kkh){D.removeEventListener('keydown',kkh,true);kkh=null}
  /* the player appears at once; details fill in when the add-on answers */
@@ -489,8 +491,9 @@ V.watch=async function(type,id,vid){
   const have0=[...new Set(pool.map(x=>x.q).filter(Boolean))].sort((a,b)=>b-a);
   /* automatic choice: the best quality that has a source keeping up with the measured speed, but never below the floor while a better one exists (a slow start beats a blurry picture); a quality chosen in the picker is always honoured */
   const hi0=have0.filter(x=>x>=FLOOR),hv=hi0.length?hi0:have0;
-  const fitq=window.KFit&&!(kp.q&&have0.includes(kp.q))?hv.filter(x=>pool.some(p=>p.q===x&&KFit.fit(p)<=1)):[];
-  const have=fitq.length?fitq:hv;
+  const fitq0=window.KFit&&!(kp.q&&have0.includes(kp.q))?hv.filter(x=>pool.some(p=>p.q===x&&KFit.fit(p)===0)):[];
+  const fitq1=window.KFit&&!fitq0.length&&!(kp.q&&have0.includes(kp.q))?hv.filter(x=>pool.some(p=>p.q===x&&KFit.fit(p)<=1)):[];
+  const have=fitq0.length?fitq0:fitq1.length?fitq1:hv;
   let q=kp.q&&have0.includes(kp.q)?kp.q:0;
   // Keep automatic app playback at 1080p for faster starts; users can still choose 4K explicitly.
   if(!q){const pq=CFG().quality,maxq=LS.get('maxq',2160)||2160,cap=!pq||pq==='best'?(APP_PLAYER&&!(window.KFit&&KFit.fast())?Math.min(1080,maxq):maxq):+pq;q=have.find(x=>x<=cap)||have[have.length-1]||0}
@@ -533,15 +536,24 @@ V.watch=async function(type,id,vid){
     return{n,on,note};
    });
    const qs=[...new Set(pls.filter(x=>!st.lang||x.langs.includes(st.lang)||!x.langs.length).map(x=>x.q).filter(Boolean))].sort((a,b)=>b-a);
+   const fmtRate=p=>{const r=p&&p.mbps?p.mbps:(p&&window.KFit?KFit.rate(p):0);return r>0?(Math.round(r*10)/10)+' Mbps':''};
    const quals=qs.map(q=>{
     const p=best(st.lang,q);
-    const tgs=p?[p.dv?'Dolby Vision':p.hdr?'HDR':'',p.hevc?'HEVC':p.av1?'AV1':'',p.size?p.size.toFixed(1)+' GB':''].filter(Boolean):[];
+    const tgs=p?[p.mbps?(Math.round(p.mbps*10)/10)+' Mbps':'',p.dv?'Dolby Vision':p.hdr?'HDR':'',p.hevc?'HEVC':p.av1?'AV1':'',p.size?p.size.toFixed(1)+' GB':''].filter(Boolean):[];
     return{q,label:qlab(q),on:q===st.q,tags:tgs};
    });
+   const sameQ=st.q?pls.filter(x=>x.q===st.q&&(!st.lang||x.langs.includes(st.lang)||!x.langs.length)):[];
+   const sources=sameQ.length>1?sameQ.slice().sort((a,b)=>cmp(rank(a,{lang:st.lang,q:st.q},null,bad),rank(b,{lang:st.lang,q:st.q},null,bad))).slice(0,8).map(p=>({
+    key:p.key,
+    prov:p.prov,
+    on:!!(cur&&cur.key===p.key),
+    fit:window.KFit?KFit.fit(p):0,
+    tags:[fmtRate(p),p.dv?'DV':p.hdr?'HDR':'',p.hevc?'HEVC':p.av1?'AV1':'',p.size?p.size.toFixed(1)+' GB':''].filter(Boolean)
+   })):[];
    const T=subList(),o={...SUBD,...LS.get('sub',{})};
    const tracks=T.map(t=>({id:t.k+t.i,n:t.n,kind:t.k==='e'?'video':'addon',on:!!(cursub&&cursub.k===t.k&&cursub.i===t.i)}));
    const tl=window.KTech?KTech(v):'';
-   const now=cur?{prov:cur.prov,tech:tl||[qlab(cur.q),cur.dv?'Dolby Vision':cur.hdr?'HDR':'',cur.hevc?'HEVC':cur.av1?'AV1':'',cur.size?cur.size.toFixed(1)+' GB':''].filter(Boolean).join(' \u00b7 ')}:null;
+   const now=cur?{prov:cur.prov,tech:tl||[qlab(cur.q),fmtRate(cur),cur.dv?'Dolby Vision':cur.hdr?'HDR':'',cur.hevc?'HEVC':cur.av1?'AV1':'',cur.size?cur.size.toFixed(1)+' GB':''].filter(Boolean).join(' \u00b7 ')}:null;
    el.innerHTML=KPop.render({
     tabs:popTab==='subs'?['subs']:['lang','qual'],
     tab:popTab,
@@ -549,8 +561,10 @@ V.watch=async function(type,id,vid){
     audio:A,
     langs,
     now,
+    netMbps:window.KFit?KFit.mbps():0,
     auto:!kp.q,
     quals,
+    sources,
     rate,
     offOn:!cursub,
     tracks,
@@ -800,7 +814,12 @@ V.watch=async function(type,id,vid){
   if(window.kinoraWin&&kinoraWin.act){try{kinoraWin.act('full')}catch{}return}
   fsOn()?(D.exitFullscreen||D.webkitExitFullscreen).call(D):(D.documentElement.requestFullscreen||D.documentElement.webkitRequestFullscreen||(()=>{})).call(D.documentElement);
  };
- const jump=d=>{const v=VID();if(!v)return;const base=pend!=null?pend:v.currentTime;seekTo(base+d)};
+ const flash=(side,txt)=>{
+  const old=Q('#pl .kfls.'+side);if(old)old.remove();
+  const el=D.createElement('div');el.className='kfls '+side;el.textContent=txt;
+  pl.append(el);setTimeout(()=>el.remove(),620);
+ };
+ const jump=d=>{const v=VID();if(!v)return;const base=pend!=null?pend:v.currentTime;seekTo(base+d);flash(d<0?'l':'r',(d<0?'\u2212':'+')+Math.abs(d)+'s')};
  Q('#pp').onclick=tog;Q('#fs').onclick=fs;
  Q('#kb10').onclick=()=>jump(-(CFG().skip||10));Q('#kf10').onclick=()=>jump(CFG().skip||10);
  Q('#kmpp').onclick=tog;Q('#kmb10').onclick=()=>jump(-(CFG().skip||10));Q('#kmf10').onclick=()=>jump(CFG().skip||10);
@@ -813,13 +832,22 @@ V.watch=async function(type,id,vid){
   hidePop();
   clearTimeout(ct);ct=setTimeout(tog,230);
  });
- Q('#vw').addEventListener('dblclick',e=>{clearTimeout(ct);const x=e.clientX/innerWidth;if(x>.4&&x<.6)fs()});
- /* arrows jump once per key press burst, J and L skip too */
+ Q('#vw').addEventListener('dblclick',e=>{
+  clearTimeout(ct);
+  const x=e.clientX/innerWidth,s=CFG().skip||10;
+  if(x<.35){jump(-s);pl.wake()}
+  else if(x>.65){jump(s);pl.wake()}
+  else fs();
+ });
+ /* arrows jump once per key press burst, J/L skip, Space/K play-pause, F fullscreen, M mute */
  kkh=e=>{
   if(!live()||(e.target&&e.target.matches&&e.target.matches('input:not(#vs),textarea')))return;
   const k=e.key,s=CFG().skip||10;
   if(k==='ArrowRight'||k==='l'||k==='L'){e.preventDefault();e.stopImmediatePropagation();jump(s);pl.wake()}
   else if(k==='ArrowLeft'||k==='j'||k==='J'){e.preventDefault();e.stopImmediatePropagation();jump(-s);pl.wake()}
+  else if(k===' '||k==='k'||k==='K'){e.preventDefault();e.stopImmediatePropagation();tog();pl.wake()}
+  else if(k==='f'||k==='F'){e.preventDefault();e.stopImmediatePropagation();fs()}
+  else if(k==='m'||k==='M'){e.preventDefault();e.stopImmediatePropagation();const v=VID();if(v){v.muted=!v.muted;flash('c',v.muted?'Muted':'Unmuted')}pl.wake()}
  };
  D.addEventListener('keydown',kkh,true);
 
@@ -840,9 +868,11 @@ V.watch=async function(type,id,vid){
   const g=sel=>e.target.closest(sel),v=VID();
   if(g('[data-close]')){hidePop();return}
   const tb=g('[data-tab]');if(tb){popTab=tb.dataset.tab;renderPop();syncPk();return}
-  const l=g('[data-l]'),q=g('[data-q]'),a=g('[data-a]'),t=g('[data-t]'),r=g('[data-r]');
+  const l=g('[data-l]'),q=g('[data-q]'),a=g('[data-a]'),t=g('[data-t]'),r=g('[data-r]'),sr=g('[data-src]'),rt=g('[data-retest]');
   if(l){choose(l.dataset.l,null);renderPop();return}
   if(q){choose(null,+q.dataset.q);renderPop();return}
+  if(sr){const p=playable().find(x=>x.key===sr.dataset.src);if(p&&p!==cur){try{toast('Switching to '+p.prov+(p.mbps?' ('+p.mbps+' Mbps)':'')+'\u2026')}catch{}use(p,curTime())}return}
+  if(rt&&window.KFit){rt.disabled=true;rt.textContent='Testing\u2026';KFit.retest().then(()=>{if(!live())return;const kp=LS.get('kpick',{});if(!kp.q){const def=defSel(),p=best(st.lang,def.q);if(p&&p!==cur)use(p,curTime())}renderPop()}).catch(()=>{if(live())renderPop()});return}
   if(a){const A=audioList()[+a.dataset.a];if(A)A.set();setTimeout(renderPop,120);return}
   if(r&&v){v.playbackRate=+r.dataset.r;renderPop();return}
   if(t){pickSub(t.dataset.t);renderPop();return}

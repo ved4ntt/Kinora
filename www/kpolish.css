@@ -1,0 +1,213 @@
+/* Kinora Final Polish Layer (loaded after kz.css)
+   Elevates typography, spring animations, glass surfaces, player controls,
+   speed-test badge, and native app-like responsiveness across every screen. */
+
+:root{
+ --kp-spring:cubic-bezier(.34,1.45,.64,1);
+ --kp-ease:cubic-bezier(.22,1,.36,1);
+ --kp-smooth:cubic-bezier(.4,0,.2,1);
+}
+
+/* ---------- 1. App-grade base rendering & touch feel ---------- */
+html{
+ -webkit-font-smoothing:antialiased;
+ -moz-osx-font-smoothing:grayscale;
+ text-rendering:optimizeLegibility;
+ touch-action:manipulation;
+}
+body{
+ overscroll-behavior:none;
+ -webkit-overflow-scrolling:touch;
+}
+img{
+ -webkit-user-drag:none;
+ user-select:none;
+}
+
+/* ---------- 2. Smooth page transitions & staggered reveals ---------- */
+#app.kenter>:not(#pl){
+ animation:kpPageIn .44s var(--kp-ease) both!important;
+}
+#app.kenter[data-dir="back"]>:not(#pl){
+ animation:kpPageBack .4s var(--kp-ease) both!important;
+}
+@keyframes kpPageIn{
+ from{opacity:0;transform:translate3d(0,16px,0) scale(.992)}
+ to{opacity:1;transform:none}
+}
+@keyframes kpPageBack{
+ from{opacity:0;transform:translate3d(-18px,0,0) scale(.994)}
+ to{opacity:1;transform:none}
+}
+
+#app.kenter .kh-row{
+ animation:kpRowIn .5s var(--kp-ease) both;
+ animation-delay:calc(min(var(--ri,0),6) * 45ms);
+}
+@keyframes kpRowIn{
+ from{opacity:0;transform:translate3d(0,18px,0)}
+ to{opacity:1;transform:none}
+}
+
+#app.kenter .kg-grid .kh-c{
+ animation:kpCardIn .42s var(--kp-ease) both;
+ animation-delay:calc(min(var(--ci,0),14) * 22ms);
+}
+@keyframes kpCardIn{
+ from{opacity:0;transform:translate3d(0,14px,0) scale(.965)}
+ to{opacity:1;transform:none}
+}
+
+/* ---------- 3. Home Hero, Cards & Details Page ---------- */
+.kh-hero{
+ border-bottom-left-radius:0;
+ border-bottom-right-radius:0;
+}
+.kh-bg.on{
+ transition:opacity 1.15s var(--kp-smooth),transform 14s linear!important;
+ transform:scale(1.03)!important;
+}
+.kh-in .kh-h,.kt-in h1{
+ letter-spacing:-.025em;
+ text-shadow:0 8px 34px rgba(0,0,0,.62);
+}
+.kh-btn,.kt-ac>#kt-play{
+ transition:transform .3s var(--kp-spring),box-shadow .3s var(--kp-ease),background .22s!important;
+}
+.kh-btn:active,.kt-ac>#kt-play:active,.kt-b:active{
+ transform:scale(.95)!important;
+}
+.kh-c .kh-i{
+ box-shadow:0 10px 26px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.1),0 0 0 1px rgba(255,255,255,.08)!important;
+ transition:transform .34s var(--kp-ease),box-shadow .34s var(--kp-ease)!important;
+}
+@media(hover:hover){
+ .kh-c:hover{
+  transform:translateY(-7px)!important;
+ }
+ .kh-c:hover .kh-i{
+  box-shadow:0 24px 52px rgba(0,0,0,.68),inset 0 1px 0 rgba(255,255,255,.22),0 0 0 1.5px rgba(255,255,255,.24)!important;
+ }
+}
+.kh-c:active{
+ transform:scale(.955)!important;
+}
+
+/* Episode cards on details page */
+.kt-ep{
+ border-radius:18px!important;
+ background:rgba(255,255,255,.055)!important;
+ border:1px solid rgba(255,255,255,.08)!important;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+ transition:background .22s,border-color .22s,transform .28s var(--kp-ease),box-shadow .28s!important;
+}
+.kt-ep:hover{
+ background:rgba(255,255,255,.1)!important;
+ border-color:rgba(255,255,255,.16)!important;
+ box-shadow:0 14px 32px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.12);
+ transform:translateX(4px)!important;
+}
+.kt-ep:active{transform:scale(.985)!important}
+
+/* ---------- 4. Search, Settings, Modals & Popups ---------- */
+.ks-f,.ks2-bar{
+ border-radius:18px!important;
+ background:rgba(255,255,255,.08)!important;
+ border:1px solid rgba(255,255,255,.14)!important;
+ -webkit-backdrop-filter:blur(22px) saturate(160%);
+ backdrop-filter:blur(22px) saturate(160%);
+ box-shadow:0 10px 30px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.1);
+ transition:border-color .24s,background .24s,box-shadow .28s,transform .24s var(--kp-ease)!important;
+}
+.ks-f:focus-within,.ks2-bar:focus-within{
+ background:rgba(255,255,255,.11)!important;
+ border-color:rgba(255,255,255,.32)!important;
+ box-shadow:0 16px 40px rgba(0,0,0,.4),0 0 0 4px rgba(241,239,234,.08),inset 0 1px 0 rgba(255,255,255,.16)!important;
+}
+
+html body .k6.k7 .k6c{
+ border-radius:22px!important;
+ box-shadow:0 16px 42px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.1)!important;
+}
+html body .k6.k7 .k6o,html body .k6.k7 .k6r{
+ transition:background .2s,transform .2s var(--kp-ease)!important;
+}
+html body .k6.k7 .k6r:active{transform:scale(.99)}
+
+.kpop2,#pm,#kdl{
+ transition:opacity .2s var(--kp-smooth),transform .28s var(--kp-spring)!important;
+}
+
+/* ---------- 5. Player Controls Polish (#pl.kp) ---------- */
+/* Seek & mute flash indicator */
+#pl.kp .kfls{
+ position:absolute;top:50%;z-index:12;
+ padding:12px 20px;border-radius:99px;
+ background:rgba(12,14,22,.78);
+ -webkit-backdrop-filter:blur(18px) saturate(170%);
+ backdrop-filter:blur(18px) saturate(170%);
+ border:1px solid rgba(255,255,255,.18);
+ box-shadow:0 14px 36px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.18);
+ color:#fff;font:700 15px/1 Manrope,system-ui,sans-serif;
+ letter-spacing:.01em;pointer-events:none;
+ animation:kpFlash .62s var(--kp-ease) forwards;
+}
+#pl.kp .kfls.l{left:14%;transform:translate(-50%,-50%)}
+#pl.kp .kfls.r{right:14%;transform:translate(50%,-50%)}
+#pl.kp .kfls.c{left:50%;transform:translate(-50%,-50%)}
+@keyframes kpFlash{
+ 0%{opacity:0;transform:translateY(-44%) scale(.84)}
+ 22%{opacity:1;transform:translateY(-50%) scale(1.04)}
+ 75%{opacity:1;transform:translateY(-50%) scale(1)}
+ 100%{opacity:0;transform:translateY(-54%) scale(.96)}
+}
+#pl.kp .kfls.l{animation-name:kpFlashL}
+#pl.kp .kfls.r{animation-name:kpFlashR}
+#pl.kp .kfls.c{animation-name:kpFlashC}
+@keyframes kpFlashL{
+ 0%{opacity:0;transform:translate(-50%,-50%) scale(.82)}
+ 22%{opacity:1;transform:translate(-50%,-50%) scale(1.05)}
+ 75%{opacity:1;transform:translate(-50%,-50%) scale(1)}
+ 100%{opacity:0;transform:translate(-56%,-50%) scale(.95)}
+}
+@keyframes kpFlashR{
+ 0%{opacity:0;transform:translate(50%,-50%) scale(.82)}
+ 22%{opacity:1;transform:translate(50%,-50%) scale(1.05)}
+ 75%{opacity:1;transform:translate(50%,-50%) scale(1)}
+ 100%{opacity:0;transform:translate(56%,-50%) scale(.95)}
+}
+@keyframes kpFlashC{
+ 0%{opacity:0;transform:translate(-50%,-50%) scale(.85)}
+ 22%{opacity:1;transform:translate(-50%,-50%) scale(1.04)}
+ 75%{opacity:1;transform:translate(-50%,-50%) scale(1)}
+ 100%{opacity:0;transform:translate(-50%,-50%) scale(.96)}
+}
+
+/* Smooth volume range slider inside player */
+#pl.kp #vs{
+ height:26px;cursor:pointer;
+ transition:width .28s var(--kp-ease),opacity .22s,margin .28s var(--kp-ease)!important;
+}
+
+/* Quality popup speed banner & source badges */
+#kpop .kq-net{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ margin:10px 2px 2px;padding:9px 12px;border-radius:12px;
+ background:rgba(141,183,255,.1);border:1px solid rgba(141,183,255,.2);
+ font:600 12.5px/1.2 Manrope,system-ui,sans-serif;color:#d6e3ff;
+}
+#kpop .kq-net b{color:#fff;font-weight:700}
+#kpop .kq-net .kq-link{
+ padding:4px 10px;border-radius:99px;
+ background:rgba(255,255,255,.12);color:#fff;font-size:11.5px;
+ transition:background .18s,transform .2s var(--kp-spring);
+}
+#kpop .kq-net .kq-link:hover{background:rgba(255,255,255,.22)}
+#kpop .kq-net .kq-link:active{transform:scale(.93)}
+#kpop .kq-net .kq-link:disabled{opacity:.55;cursor:default}
+
+/* ---------- 6. Reduced Motion ---------- */
+@media(prefers-reduced-motion:reduce){
+ #app.kenter .kh-row,#app.kenter .kg-grid .kh-c,#pl.kp .kfls{animation:none!important}
+}
+body.reduce #app.kenter .kh-row,body.reduce #app.kenter .kg-grid .kh-c,body.reduce #pl.kp .kfls{animation:none!important}

@@ -75,11 +75,18 @@ function qual(d){
   const chips=String(d.now.tech||'').split(' \u00b7 ').filter(Boolean);
   h+='<div class="kq-now"><i>'+IC.play+'</i><div><small>Playing from</small><b>'+esc(d.now.prov||'')+'</b></div></div>'+(chips.length?'<div class="kq-chips">'+chips.map(c=>'<b>'+esc(c)+'</b>').join('')+'</div>':'');
  }
+ const spdTxt=d.netMbps>0?(Math.round(d.netMbps*10)/10)+' Mbps':'Measuring\u2026';
+ h+='<div class="kq-net"><span>Your speed: <b>'+esc(spdTxt)+'</b></span><button class="kq-link" data-retest="1" type="button">Re-test</button></div>';
  const Q=d.quals||[];
  h+=sec('Quality');
  h+='<div class="kq-list" role="listbox">'+
-  '<button class="kq-row'+(d.auto?' on':'')+'" data-q="0" role="option" aria-selected="'+(!!d.auto)+'"><span class="kq-t">Auto<small>Best quality that keeps up with your connection</small></span>'+ck+'</button>'+
+  '<button class="kq-row'+(d.auto?' on':'')+'" data-q="0" role="option" aria-selected="'+(!!d.auto)+'"><span class="kq-t">Auto<small>Best quality & bitrate for your speed</small></span>'+ck+'</button>'+
   (Q.length?Q.map(q=>'<button class="kq-row'+(q.on&&!d.auto?' on':'')+'" data-q="'+q.q+'" role="option" aria-selected="'+(!!(q.on&&!d.auto))+'"><span class="kq-t">'+esc(q.label)+(QNAME[q.q]?'<small>'+QNAME[q.q]+'</small>':'')+'</span>'+tags(q.tags)+ck+'</button>').join(''):'<p class="kq-empty"><i class="kq-sp"></i>Looking for qualities\u2026</p>')+'</div>';
+ const S=d.sources||[];
+ if(S.length>1){
+  h+=sec('Sources at this quality','<small>auto-ranked by speed</small>');
+  h+='<div class="kq-list" role="listbox">'+S.map(s=>'<button class="kq-row'+(s.on?' on':'')+'" data-src="'+esc(s.key)+'" role="option" aria-selected="'+(!!s.on)+'"><span class="kq-t">'+esc(s.prov)+'<small>'+(s.fit===0?'Smooth for your speed':s.fit===1?'May buffer slightly':'Heavy for your speed')+'</small></span>'+tags(s.tags)+ck+'</button>').join('')+'</div>';
+ }
  h+=sec('Playback speed');
  h+='<div class="kq-seg" role="group">'+[.5,.75,1,1.25,1.5,2].map(r=>'<button data-r="'+r+'" class="'+(d.rate===r?'on':'')+'">'+r+'\u00d7</button>').join('')+'</div>';
  return h;

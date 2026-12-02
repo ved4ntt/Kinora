@@ -19,25 +19,31 @@ const hostOf=u=>{try{return new URL(u).hostname.toLowerCase()}catch{return''}};
 /* ---------- internet speed ---------- */
 let spd=null,busy=null;
 try{spd=JSON.parse(localStorage.getItem(K)||'null')}catch{}
+const connHint=()=>{try{const d=navigator.connection&&navigator.connection.downlink;return d>0?Math.round(d*10)/10:0}catch{return 0}};
 async function measure(){
  if(busy)return busy;
  busy=(async()=>{
-  /* small and short on purpose: 2 x 700 KB, at most 2.5 s, and never while a video is loading or playing */
-  const t0=performance.now();let bytes=0;
-  const ac=new AbortController(),to=setTimeout(()=>ac.abort(),2500);
+  /* 2 x 1 MB streams; timing starts once payload begins arriving so TLS setup does not under-read fast lines */
+  let tStart=0,bytes=0;
+  const ac=new AbortController(),to=setTimeout(()=>ac.abort(),3500);
   try{
    await Promise.all([0,1].map(async()=>{
-    const r=await fetch('https://speed.cloudflare.com/__down?bytes=700000&r='+Math.random(),{cache:'no-store',signal:ac.signal});
+    const r=await fetch('https://speed.cloudflare.com/__down?bytes=1000000&r='+Math.random(),{cache:'no-store',signal:ac.signal});
     const rd=r.body.getReader();
-    for(;;){const x=await rd.read();if(x.done)break;bytes+=x.value.length}
+    for(;;){
+     const x=await rd.read();
+     if(x.done)break;
+     if(!tStart)tStart=performance.now();
+     bytes+=x.value.length;
+    }
    }));
   }catch{}
   clearTimeout(to);
-  const s=(performance.now()-t0)/1000;
-  if(bytes>200e3&&s>.1){
+  const s=tStart?(performance.now()-tStart)/1000:0;
+  if(bytes>250e3&&s>.08){
    const m=Math.round(bytes*8/s/1e5)/10;
    /* a short test under-reads fast lines a little, so it is only allowed to move the number up when it is clearly higher */
-   spd={mbps:spd&&Date.now()-spd.t<6*3600e3?Math.max(m,spd.mbps*.7):m,t:Date.now()};
+   spd={mbps:spd&&Date.now()-spd.t<6*3600e3?Math.max(m,spd.mbps*.8):m,t:Date.now()};
    try{localStorage.setItem(K,JSON.stringify(spd))}catch{}
   }
   busy=null;return spd;
@@ -47,14 +53,16 @@ async function measure(){
 const watching=()=>/^#\/watch\//.test(location.hash);
 const quiet=()=>{try{if(navigator.connection&&navigator.connection.saveData)return false}catch{}return!watching()};
 const fresh=()=>spd&&Date.now()-spd.t<TTL;
-const mbps=()=>spd&&Date.now()-spd.t<6*3600e3?spd.mbps:0;
-/* what a stream may use: about half of the measured speed, so it starts fast and keeps going; 20 Mbps is assumed until a measurement exists */
-const budget=()=>{const m=mbps();return m?Math.max(1.5,m*.5):20};
+const mbps=()=>spd&&Date.now()-spd.t<6*3600e3?spd.mbps:connHint();
+/* usable stream bitrate budget (~94% of measured speed so e.g. 32+ Mbps internet cleanly picks a 30 Mbps source over 20 Mbps) */
+const budget=()=>{const m=mbps();return m?Math.max(1.5,Math.round(m*.94*10)/10):25};
 
-const KFit={rt:0,measure,mbps,budget,fast(){return this.budget()>=30},
+const KFit={rt:0,measure,mbps,budget,
+ fast(){return this.mbps()>=25||this.budget()>=22},
+ async retest(){spd=null;try{localStorage.removeItem(K)}catch{}return measure()},
  setRt(s){this.rt=+s||0},
  rtOf(p){return this.rt||(/^#\/watch\/series/.test(location.hash)?2700:6600)},
- /* Mbps the stream needs: from the "~2.9 Mbps" note in its text, else file size / running time */
+ /* Mbps the stream needs: from the speed note in its text (e.g. "~30 Mbps" or "20 Mbps"), else file size / running time */
  rate(p){return p.mbps||(p.size>0?p.size*8000/this.rtOf(p):0)},
  mark(p){
   const t=p.txt||'';let why='';
@@ -64,7 +72,9 @@ const KFit={rt:0,measure,mbps,budget,fast(){return this.budget()>=30},
   else if(DEAD_HOST.some(x=>h===x||h.endsWith('.'+x)))why='dead';
   else if(DEAD_PROV.includes(p.prov))why='dead';
   p.junk=why;p.meh=!why&&SOFT.test(t)?1:0;
-  const m=/~\s*(\d+(?:\.\d+)?)\s*mbps/i.exec(t);if(m)p.mbps=+m[1];
+  const m=/(?:~|\u2248|@)?\s*(\d+(?:\.\d+)?)\s*(mbps|mb\/s|mbit\/s|kbps|kb\/s)\b/i.exec(t);
+  if(m)p.mbps=/k/i.test(m[2])?Math.round(+m[1]/100)/10:+m[1];
+  else if(p.raw&&p.raw.behaviorHints&&+p.raw.behaviorHints.bitrate>0)p.mbps=Math.round(+p.raw.behaviorHints.bitrate/1e5)/10;
   let show=false;try{show=!!CFG().showJunk}catch{}
   if(why&&!show)p.playable=false;
  },
@@ -72,7 +82,7 @@ const KFit={rt:0,measure,mbps,budget,fast(){return this.budget()>=30},
  fit(p){
   const r=this.rate(p);if(!r)return 0;
   const b=this.budget();
-  return r<=b?0:r<=b*1.4?1:r<=b*2.2?2:3;
+  return r<=b?0:r<=b*1.35?1:r<=b*2?2:3;
  },
  /* bits per pixel: is the file squeezed too hard for its resolution? */
  starved(p){
@@ -80,10 +90,11 @@ const KFit={rt:0,measure,mbps,budget,fast(){return this.budget()>=30},
   const vid=Math.max(.1,r-(p.exotic?.6:.35)),bpp=vid*1e6/(d[0]*d[1]*24),g=p.hevc?.06:.10;
   return bpp<g*.58?1:0;
  },
- /* the numbers kplay.js puts into its sort: [junk, fit, starved, biggest file that fits] (smaller is better) */
+ /* sort key: [junk, fit, starved, highest bitrate that fits (or lightest when over budget), biggest file that fits] */
  keys(p){
-  const j=p.junk?2:p.meh?1:0,f=this.fit(p);
-  return[j,f,this.starved(p),f===0&&p.size>0?-Math.min(p.size,60):0];
+  const j=p.junk?2:p.meh?1:0,f=this.fit(p),r=this.rate(p);
+  const br=f===0?(r>0?-Math.min(Math.round(r*10),2000):(p.size>0?-Math.min(Math.round(p.size*10),600):0)):(r>0?Math.round(r*10):9999);
+  return[j,f,this.starved(p),br,f===0&&p.size>0?-Math.min(p.size,60):0];
  }
 };
 window.KFit=KFit;

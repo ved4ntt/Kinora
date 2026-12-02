@@ -1,0 +1,48 @@
+/* Kinora final layer: loaded AFTER v15.css (Opus), so it can reconcile three things without editing Opus's files:
+   1. one dock indicator: the liquid-glass lens (kliquid.js). v15's own gliding pill (.kdn-ind) and the old flat slider (.kxm-b) are hidden, and the dock glass is
+      light and frosted instead of near-black, with the blur on a pseudo layer so the lens can still refract the page behind it;
+   2. a lighter app: the whole page was almost black (#07080b); it is now a deep blue-grey with light glass panels on it, like the dock;
+   3. the phone dock is a full capsule. */
+
+/* ---------- 2. lighter ---------- */
+:root{
+ --bg:#171b29;
+ --gl:rgba(255,255,255,.095);--gb:rgba(255,255,255,.18);--bf:blur(24px) saturate(165%);
+ --v15-glass:rgba(72,82,112,.46);--v15-glass-deep:rgba(46,53,76,.80);--v15-border:rgba(255,255,255,.15);
+}
+html,body{background:var(--bg)}
+#amb:after{background:linear-gradient(rgba(23,27,41,.16),rgba(23,27,41,.55) 55%,var(--bg))}
+#kaur{opacity:1}
+#kaur::before{background:
+ radial-gradient(46% 40% at 12% 6%,rgba(122,146,255,.26),transparent 70%),
+ radial-gradient(40% 36% at 90% 10%,rgba(255,126,184,.17),transparent 70%),
+ radial-gradient(50% 44% at 62% 104%,rgba(86,214,196,.15),transparent 72%)!important}
+/* cards and panels: a little lighter than before */
+html body .k6.k7 .k6c,.k6c{background:rgba(255,255,255,.075)!important;border-color:rgba(255,255,255,.12)!important}
+html body .k6.k7 .k6r:hover{background:rgba(255,255,255,.09)!important}
+
+/* ---------- 1. docks: one indicator, light frosted glass ---------- */
+html body #kdl2 .kdn-ind,html body #kxm .kxm-b{display:none!important}
+html body #kdn .kdp,html body #kdn .kdp:hover,html body #kxm{
+ background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.035) 45%)!important;
+ -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+ border:1px solid rgba(255,255,255,.22)!important;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(255,255,255,.09),0 14px 40px rgba(6,8,16,.40)!important;
+}
+html body #kdn .kdp::before,html body #kxm::before{
+ background:linear-gradient(180deg,rgba(255,255,255,.17),rgba(255,255,255,.05) 50%,rgba(255,255,255,.10)),rgba(88,100,140,.26)!important;
+ -webkit-backdrop-filter:blur(calc(var(--bl,30px)*.4)) saturate(1.9) brightness(1.12)!important;
+ backdrop-filter:blur(calc(var(--bl,30px)*.4)) saturate(1.9) brightness(1.12)!important;
+}
+html body #kdl2 .kdi{color:#dde1ea!important;background:none!important}
+html body #kdl2 .kdi:hover,html body #kdl2 .kdi.on,html body #kdl2 .kdi.klq-peek{color:#fff!important}
+html body #kdl2 .kdi.on{box-shadow:none!important}
+html body #kdn.exp #kdl2 .kdi:not(.on):hover{background:transparent!important}
+html body #kxm .kxm-i{color:#d0d5df!important}
+html body #kxm .kxm-i.on,html body #kxm .kxm-i.klq-peek{color:#fff!important}
+/* the lens: brighter glass on the lighter dock */
+html body .klq-lens{background:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.10) 55%,rgba(255,255,255,.20))}
+
+/* ---------- 3. the phone dock is a capsule ---------- */
+html body #kxm{border-radius:999px!important}
+html body #kxm .klq-lens,html body #kxm .klq-hov{border-radius:999px!important}
