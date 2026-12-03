@@ -12,22 +12,22 @@
    Opus's v14.css and v15.css are not edited: where they use !important this file wins by higher specificity and by loading last. */
 
 :root{
- --pl-blur:blur(20px) saturate(140%);
- --pl-blur-strong:blur(30px) saturate(140%);
- --pl-s1:rgba(16,18,24,.42);
- --pl-s2:rgba(16,18,24,.64);
- --pl-s3:rgba(16,18,24,.86);
- --pl-line:rgba(255,255,255,.09);
- --pl-hover:rgba(255,255,255,.12);
- --pl-on:rgba(255,255,255,.2);
- --pl-mu:rgba(255,255,255,.62);
- --pl-shadow:0 12px 34px rgba(0,0,0,.36);
+ --pl-blur:blur(22px) saturate(150%) brightness(.92);
+ --pl-blur-strong:blur(36px) saturate(170%) brightness(.88);
+ --pl-s1:rgba(30,34,46,.26);
+ --pl-s2:rgba(30,34,46,.38);
+ --pl-s3:rgba(32,36,50,.46);
+ --pl-line:rgba(255,255,255,.12);
+ --pl-hover:rgba(255,255,255,.13);
+ --pl-on:rgba(255,255,255,.22);
+ --pl-mu:rgba(255,255,255,.7);
+ --pl-shadow:0 12px 34px rgba(0,0,0,.28);
  --pl-out:cubic-bezier(.22,1,.36,1);
  --pl-spring:cubic-bezier(.34,1.45,.64,1);
  --pl-gap:clamp(10px,1.7vw,26px);
  --kpl-ctl:104px;
 }
-html[data-theme="amoled"]{--pl-s1:rgba(0,0,0,.5);--pl-s2:rgba(0,0,0,.7);--pl-s3:rgba(0,0,0,.9);--pl-line:rgba(255,255,255,.08)}
+html[data-theme="amoled"]{--pl-s1:rgba(0,0,0,.34);--pl-s2:rgba(0,0,0,.5);--pl-s3:rgba(0,0,0,.58);--pl-line:rgba(255,255,255,.1)}
 
 /* ---------------------------------------------------------------- top bar */
 html body #pl.kp #top{
@@ -84,7 +84,7 @@ html body #pl.kp #ctl{
 }
 html body #pl.kp:not(.act):not(.rest) #ctl{opacity:0!important;transform:translateY(18px) scale(.985)!important;pointer-events:none!important}
 html body #pl.kp.act #ctl,html body #pl.kp.rest #ctl{transform:none!important}
-html body #pl.kp #ctl .kr{padding:0 0 2px!important;gap:10px!important;margin-top:0}
+html body #pl.kp #ctl .kr{padding:0 0 2px!important;gap:10px!important;margin-top:0;top:auto!important;right:auto!important;background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html body #pl.kp #ctl .kl,html body #pl.kp #ctl .krr{gap:2px!important}
 html body #pl.kp #ctl .kb{
  width:42px!important;height:42px!important;border-radius:50%!important;background:none!important;color:#fff!important;box-shadow:none!important;
@@ -111,16 +111,21 @@ html body #pl.kp .krr #kpk svg:last-child{width:13px;height:13px;opacity:.7}
 html body #pl.kp .krr #kqt{font:700 13px/1 Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 html body #pl.kp .krr .kbar-sep{flex:none;width:1px;height:22px;margin:0 6px;background:var(--pl-line)}
 html body #pl.kp #kinfo.on{background:var(--pl-on)!important}
+/* the watch together button, moved down from the top bar */
+html body #pl.kp .krr #kpb{position:relative;display:grid;place-items:center;flex:none;width:42px;height:42px;min-width:42px;padding:0;border:0;border-radius:50%;background:none;color:#fff;box-shadow:none;cursor:pointer;transition:background .2s,transform .3s var(--pl-spring)}
+html body #pl.kp .krr #kpb:hover{background:var(--pl-hover);transform:scale(1.06)}
+html body #pl.kp .krr #kpb.on{background:var(--pl-on);color:#fff}
+html body #pl.kp .krr #kpb svg{width:22px;height:22px}
 
 /* volume slider: slides out on hover (same behaviour as before, new look) */
 html body #pl.kp #vs{height:22px;border-radius:99px;background:transparent;cursor:pointer}
 html body #pl.kp .kl:hover #vs,html body #pl.kp #vs:focus{width:96px!important}
 
-/* seek bar */
+/* seek bar: the gradient, glow and sizes of the aesthetic player you sent (white > sky-100 > sky-300, soft blue glow, 6px track that grows to 8px) */
 html body #pl.kp #sk{height:24px!important;margin:0 0 2px!important}
-html body #pl.kp #sk::before{height:5px!important;margin-top:-2.5px!important;background:rgba(255,255,255,.22)!important;border-radius:99px!important}
-html body #pl.kp #sk #bf{height:5px!important;margin-top:-2.5px!important;background:rgba(255,255,255,.3)!important;border-radius:99px!important}
-html body #pl.kp #sk #pg{height:5px!important;margin-top:-2.5px!important;background:linear-gradient(90deg,#fff,#c9dcff)!important;border-radius:99px!important;box-shadow:0 0 8px rgba(190,215,255,.35)!important}
+html body #pl.kp #sk::before{height:6px!important;margin-top:-3px!important;background:rgba(255,255,255,.2)!important;border-radius:99px!important}
+html body #pl.kp #sk #bf{height:6px!important;margin-top:-3px!important;background:rgba(255,255,255,.25)!important;border-radius:99px!important}
+html body #pl.kp #sk #pg{height:6px!important;margin-top:-3px!important;background:linear-gradient(to right,#fff,#e0f2fe,#7dd3fc)!important;border-radius:99px!important;box-shadow:0 0 14px rgba(160,200,255,.7)!important}
 html body #pl.kp #sk:hover::before,html body #pl.kp.scrub #sk::before,
 html body #pl.kp #sk:hover #bf,html body #pl.kp #sk:hover #pg,
 html body #pl.kp.scrub #sk #bf,html body #pl.kp.scrub #sk #pg{height:8px!important;margin-top:-4px!important}
@@ -152,7 +157,8 @@ html body #pl.kp #kpop.on{transform:none!important}
 html body #pl.kp #kpop .kpb{overscroll-behavior:contain}
 
 /* subtitles popup: Tracks | Style, with the live preview pinned on top so the style controls are one tap away, not at the bottom of a long list */
-html body #pl.kp .kq-stick{position:sticky;top:0;z-index:4;margin:-4px -8px 8px;padding:4px 8px 8px;background:var(--pl-s3);-webkit-backdrop-filter:var(--pl-blur);backdrop-filter:var(--pl-blur)}
+html body #pl.kp .kq-stick{position:sticky;top:0;z-index:4;margin:-4px -8px 8px;padding:4px 8px 8px;background:linear-gradient(rgba(38,42,58,.78),rgba(38,42,58,.62));-webkit-backdrop-filter:var(--pl-blur);backdrop-filter:var(--pl-blur);border-bottom:1px solid var(--pl-line)}
+html body #pl.kp .kq-stick .kq-prev{position:static;margin:0;padding:0;background:none}
 html body #pl.kp .kq-stabs{display:flex;gap:2px;margin-top:8px;padding:3px;border-radius:99px;background:rgba(255,255,255,.07)}
 html body #pl.kp .kq-stabs button{flex:1;height:32px;padding:0 10px;border:0;border-radius:99px;background:none;color:var(--pl-mu);font:700 13px Manrope,system-ui,sans-serif;cursor:pointer;transition:background .2s,color .2s}
 html body #pl.kp .kq-stabs button:hover{color:#fff}
@@ -162,6 +168,28 @@ html body #pl.kp .kq-body[data-st="style"] .kq-sub-tracks{display:none}
 html body #pl.kp .kq-sub{animation:kplIn .28s var(--pl-out) both}
 @keyframes kplIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media(max-height:560px){html body #pl.kp .kq-stick{position:static}}
+
+/* subtitle list: language chips, search, presets */
+html body #pl.kp .kq-row[hidden]{display:none!important}
+html body #pl.kp .kq-none{margin:12px 6px;color:var(--pl-mu);font-size:13px;text-align:center}
+html body #pl.kp .kq-fl{display:flex;gap:6px;overflow-x:auto;margin:0 -2px;padding:2px 2px 10px;scrollbar-width:none}
+html body #pl.kp .kq-fl::-webkit-scrollbar{display:none}
+html body #pl.kp .kq-fl button{flex:none;height:32px;padding:0 12px;border:1px solid var(--pl-line);border-radius:99px;background:rgba(255,255,255,.08);color:#fff;font:650 12.5px Manrope,system-ui,sans-serif;cursor:pointer;transition:background .18s,color .18s,transform .25s var(--pl-spring)}
+html body #pl.kp .kq-fl button:hover{background:rgba(255,255,255,.16)}
+html body #pl.kp .kq-fl button:active{transform:scale(.94)}
+html body #pl.kp .kq-fl button small{margin-left:3px;font-size:11px;opacity:.6}
+html body #pl.kp .kq-fl button.on{background:#f1efea;color:#0a0b0e;border-color:transparent}
+html body #pl.kp .kq-find{margin:0 2px 10px}
+html body #pl.kp .kq-find input{width:100%;box-sizing:border-box;height:38px;padding:0 14px 0 38px;border:1px solid var(--pl-line);border-radius:99px;background:rgba(255,255,255,.08) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-opacity='.7' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E") no-repeat 13px center/18px;color:#fff;font:600 13.5px Manrope,system-ui,sans-serif;outline:none;transition:border-color .2s,background-color .2s}
+html body #pl.kp .kq-find input::placeholder{color:rgba(255,255,255,.5)}
+html body #pl.kp .kq-find input:focus{border-color:rgba(255,255,255,.4);background-color:rgba(255,255,255,.12)}
+html body #pl.kp .kq-pre{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-bottom:6px}
+html body #pl.kp .kq-pre button{display:grid;justify-items:center;gap:7px;padding:12px 6px 10px;border:1px solid transparent;border-radius:16px;background:rgba(255,255,255,.07);color:#fff;cursor:pointer;transition:background .18s,border-color .18s,transform .25s var(--pl-spring)}
+html body #pl.kp .kq-pre button:hover{background:rgba(255,255,255,.13)}
+html body #pl.kp .kq-pre button:active{transform:scale(.95)}
+html body #pl.kp .kq-pre button.on{border-color:rgba(255,255,255,.55);background:rgba(255,255,255,.15)}
+html body #pl.kp .kq-pre .kq-pv{display:inline-block;padding:2px 11px;border-radius:6px;font-size:19px;line-height:1.3}
+html body #pl.kp .kq-pre b{font:650 12px Manrope,system-ui,sans-serif;color:var(--pl-mu)}
 
 /* ---------------------------------------------------------------- playback info card ("i" key or the info button) */
 #kinfocard{
@@ -186,7 +214,11 @@ html body #pl.kp .kq-sub{animation:kplIn .28s var(--pl-out) both}
 html body #pl.kp #bfs::before{content:"";position:absolute;left:50%;top:50%;width:78px;height:78px;margin:-39px 0 0 -39px;border-radius:50%;background:var(--pl-s2);border:1px solid var(--pl-line);-webkit-backdrop-filter:var(--pl-blur);backdrop-filter:var(--pl-blur)}
 html body #pl.kp #bfs i{position:relative;z-index:1}
 
-/* the +10 / -10 jump flashes and the centre buttons for touch screens: same surface */
+/* centre buttons: the older stylesheet sets top and left and then resets them with inset:auto, which threw them into the top-left corner. Put them back in the middle, and show them on touch screens only */
+html body #pl.kp #kmid{inset:auto!important;left:50%!important;top:50%!important;right:auto!important;bottom:auto!important;transform:translate(-50%,-50%)!important}
+@media(pointer:fine) and (min-width:821px){html body #pl.kp #kmid{display:none!important}}
+
+/* the jump flashes and the centre buttons for touch screens: same surface */
 html body #pl.kp .kfls{background:var(--pl-s2);border:1px solid var(--pl-line);-webkit-backdrop-filter:var(--pl-blur);backdrop-filter:var(--pl-blur);box-shadow:none}
 html body #pl.kp #kmid .kb{background:var(--pl-s2)!important;border:1px solid var(--pl-line)!important;box-shadow:var(--pl-shadow)!important;-webkit-backdrop-filter:var(--pl-blur)!important;backdrop-filter:var(--pl-blur)!important}
 html body #pl.kp #kmid .kb:hover{background:var(--pl-s3)!important;box-shadow:var(--pl-shadow)!important}
@@ -209,15 +241,26 @@ html body #pl.kp #knx{bottom:calc(var(--kpl-ctl) + 16px)!important;right:var(--p
 /* subtitles sit just above the bar while it is showing */
 html body #pl.kp.act #kcue{margin-top:-62px}
 
-/* ---------------------------------------------------------------- watch together panel, while a video plays: a card above the bar, not a full-height drawer */
+/* watch together panel, while a video plays: a card that sits right above the bar and lines up with its button (not a full-height drawer, not floating in the middle) */
+html body:has(#pl.kp) #kp{
+ background:var(--pl-s3)!important;border:1px solid var(--pl-line)!important;
+ -webkit-backdrop-filter:var(--pl-blur-strong)!important;backdrop-filter:var(--pl-blur-strong)!important;box-shadow:0 24px 64px rgba(0,0,0,.45)!important;
+}
+html body:has(#pl.kp) #kp header{padding:16px 16px 6px 20px}
+html body:has(#pl.kp) #kp header h2{font:700 19px/1.2 Manrope,system-ui,sans-serif;letter-spacing:0}
+html body:has(#pl.kp) #kp .kpt{margin:6px 16px 4px;padding:3px;border-radius:99px;background:rgba(255,255,255,.08)}
+html body:has(#pl.kp) #kp .kpt button{border-radius:99px;height:34px}
+html body:has(#pl.kp) #kp .kv{padding:12px 16px 18px}
+html body:has(#pl.kp) #kp .kc span{background:rgba(255,255,255,.1);border-color:var(--pl-line)}
 @media(min-width:821px){
  html body:has(#pl.kp) #kp{
-  top:auto!important;right:var(--pl-gap)!important;bottom:calc(var(--kpl-ctl) + 12px)!important;left:auto!important;
-  width:clamp(340px,27vw,430px)!important;height:min(620px,calc(100vh - var(--kpl-ctl) - 96px))!important;
-  border-radius:24px!important;background:var(--pl-s3)!important;border:1px solid var(--pl-line)!important;
-  -webkit-backdrop-filter:var(--pl-blur-strong)!important;backdrop-filter:var(--pl-blur-strong)!important;box-shadow:0 24px 64px rgba(0,0,0,.5)!important;
-  transform-origin:bottom right;
+  top:auto!important;left:auto!important;right:var(--kpl-pr,var(--pl-gap))!important;bottom:calc(var(--kpl-ctl) + 12px)!important;
+  width:clamp(340px,27vw,430px)!important;height:auto!important;max-height:min(calc(100vh - var(--kpl-ctl) - 92px),660px)!important;
+  border-radius:24px!important;
+  transform:translateY(12px) scale(.96)!important;transform-origin:calc(100% - var(--kpl-ao,32px)) 100%!important;
+  transition:opacity .22s var(--pl-out),transform .34s var(--pl-spring)!important;
  }
+ html body:has(#pl.kp) #kp.on{transform:none!important}
 }
 
 /* ---------------------------------------------------------------- phones and short screens */

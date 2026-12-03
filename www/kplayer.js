@@ -1,6 +1,6 @@
 /* Kinora player behaviour layer (kplayer.js). Works with kplayer.css.
    It never touches playback: no source, codec, engine or stream code. It only
-   - moves the subtitles / audio / quality buttons into the bottom bar on desktop (phones keep them at the top),
+   - moves the subtitles / audio / quality / watch-together buttons into the bottom bar on desktop (phones keep them at the top),
    - measures the bottom bar so popups open right above it, aligned to the button that opened them,
    - adds the playback info card (key I, or the info button),
    - shows a small flash in the centre when you play or pause,
@@ -31,42 +31,46 @@ function measure(){
  if(h>40)R.style.setProperty('--kpl-ctl',h+'px');
 }
 
-/* ---------------------------------------------------------------- desktop: subtitles / audio / quality live in the bottom bar */
-const IDS=['kpk-s','kpk-a','kpk'];
+/* ---------------------------------------------------------------- desktop: subtitles / audio / quality / watch together live in the bottom bar */
+const IDS=['kpk-s','kpk-a','kpk','kpb'];
 function place(p){
- const top=Q('.ktr',p),krr=Q('.krr',p);if(!top||!krr)return;
+ const top=Q('#top',p),ktr=Q('.ktr',p),krr=Q('.krr',p);if(!top||!krr)return;
  const btns=IDS.map(i=>Q('#'+i,p)).filter(Boolean);
- if(!btns.length)return;
  if(DESK.matches){
-  if(p.dataset.kplMoved==='1')return;
-  const first=krr.firstElementChild;
-  btns.forEach(b=>krr.insertBefore(b,first));
+  const first=Q('.kbar-sep',krr)?Q('.kbar-sep',krr).nextElementSibling:krr.firstElementChild;
+  const todo=btns.filter(b=>b.parentElement!==krr);
+  if(!todo.length&&Q('.kbar-sep',krr))return;
+  const before=Q('.kbar-sep',krr)||first;
+  todo.forEach(b=>krr.insertBefore(b,before));
   if(!Q('.kbar-sep',krr)){const s=D.createElement('i');s.className='kbar-sep';s.setAttribute('aria-hidden','true');krr.insertBefore(s,first)}
   p.dataset.kplMoved='1';
  }else{
   if(p.dataset.kplMoved!=='1')return;
-  btns.forEach(b=>top.append(b));
+  btns.forEach(b=>{if(b.parentElement!==krr)return;if(b.id==='kpb')top.insertBefore(b,ktr||null);else (ktr||top).append(b)});
   const s=Q('.kbar-sep',krr);if(s)s.remove();
   delete p.dataset.kplMoved;
  }
  requestAnimationFrame(()=>{measure();anchor()});
 }
 
-/* ---------------------------------------------------------------- popup: aligned to the button that opened it */
+/* ---------------------------------------------------------------- popups: aligned to the button that opened them */
 function anchor(){
- const p=pl(),pop=p&&Q('#kpop',p);if(!pop)return;
- const tab=pop.dataset.k,id=tab==='subs'?'kpk-s':tab==='lang'?'kpk-a':'kpk',b=Q('#'+id,p);
- if(!b||!b.closest('.krr')||!DESK.matches){p.style.removeProperty('--kpl-pr');p.style.removeProperty('--kpl-ao');return}
+ const p=pl();if(!p)return;
+ const pop=Q('#kpop.on',p),party=Q('#kp.on');
+ const w0=pop||party;
+ const clear=()=>{R.style.removeProperty('--kpl-pr');R.style.removeProperty('--kpl-ao')};
+ if(!w0||!DESK.matches){clear();return}
+ const id=pop?(pop.dataset.k==='subs'?'kpk-s':pop.dataset.k==='lang'?'kpk-a':'kpk'):'kpb';
+ const b=Q('#'+id,p);
+ if(!b||!b.closest('.krr')){clear();return}
  const pr=p.getBoundingClientRect(),br=b.getBoundingClientRect();
- const w=pop.offsetWidth||380;
+ const w=w0.offsetWidth||380;
  /* the popup's right edge lines up with the button's right edge, but never closer than 12px to the screen edge and never off the left side */
- const gap=parseFloat(getComputedStyle(R).getPropertyValue('--pl-gap'))||18;
  let right=pr.right-br.right;
  right=Math.max(12,Math.min(right,pr.width-w-12));
  const ao=Math.max(22,Math.min(w-22,(pr.right-right)-(br.left+br.width/2)));
- p.style.setProperty('--kpl-pr',Math.round(right)+'px');
- p.style.setProperty('--kpl-ao',Math.round(ao)+'px');
- void gap;
+ R.style.setProperty('--kpl-pr',Math.round(right)+'px');
+ R.style.setProperty('--kpl-ao',Math.round(ao)+'px');
 }
 
 /* ---------------------------------------------------------------- info card */
@@ -112,6 +116,7 @@ function toggleInfo(force){
  clearInterval(infoT);
  if(on){fillInfo();infoT=setInterval(()=>{if(!pl()||!c.isConnected){clearInterval(infoT);return}fillInfo()},500)}
 }
+D.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#kinfo');if(!b)return;e.preventDefault();e.stopPropagation();toggleInfo()},true);
 
 /* ---------------------------------------------------------------- centre flash on play / pause */
 function flash(v,playing){
@@ -157,6 +162,19 @@ D.addEventListener('click',e=>{
  if(body){body.dataset.st=k;body.scrollTop=0;QA('[data-stab]',body).forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-selected',String(on))})}
 },true);
 
+/* ---------------------------------------------------------------- subtitle list: language chips and search (rows are hidden, nothing is redrawn) */
+const SF={lang:'',q:''};
+function applyFilter(root){
+ const body=root||Q('#kpop .kq-body');if(!body||!Q('.kq-sub-tracks',body))return;
+ const rows=QA('.kq-row[data-lang]',body),q=SF.q.trim().toLowerCase();let shown=0;
+ rows.forEach(r=>{const ok=(!SF.lang||r.dataset.lang===SF.lang)&&(!q||(r.dataset.find||'').includes(q));r.hidden=!ok;if(ok)shown++});
+ QA('[data-sfl]',body).forEach(b=>b.classList.toggle('on',b.dataset.sfl===SF.lang));
+ const inp=Q('[data-sfq]',body);if(inp&&inp.value!==SF.q)inp.value=SF.q;
+ const none=Q('.kq-none',body);if(none)none.hidden=shown>0||!rows.length;
+}
+D.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-sfl]');if(!b)return;e.preventDefault();e.stopPropagation();SF.lang=b.dataset.sfl;applyFilter(b.closest('.kq-body'))},true);
+D.addEventListener('input',e=>{const i=e.target.closest&&e.target.closest('[data-sfq]');if(!i)return;SF.q=i.value;applyFilter(i.closest('.kq-body'))},true);
+
 /* ---------------------------------------------------------------- wire a freshly built player */
 function init(p){
  if(p.dataset.kpl==='1')return;p.dataset.kpl='1';
@@ -166,13 +184,27 @@ function init(p){
  if('ResizeObserver' in window&&c){ro=new ResizeObserver(()=>{measure();anchor()});ro.observe(c)}
  const pop=Q('#kpop',p);
  if(pop)new MutationObserver(()=>requestAnimationFrame(anchor)).observe(pop,{attributes:true,attributeFilter:['class','data-k']});
- /* the next-episode button is added later by the player: keep the info button next to the speed button */
- const krr=Q('.krr',p);
+ if(pop)new MutationObserver(()=>applyFilter()).observe(pop,{childList:true,subtree:true});
+ SF.lang='';SF.q='';
+ /* buttons the player or the watch party add later (next episode, party) */
+ const krr=Q('.krr',p),top=Q('#top',p);
  if(krr)new MutationObserver(()=>{ensureInfo(p);measure()}).observe(krr,{childList:true});
+ if(top)new MutationObserver(()=>place(p)).observe(top,{childList:true,subtree:true});
 }
-function scan(){const p=pl();if(p)init(p);else{clearInterval(infoT);if(ro){try{ro.disconnect()}catch{}ro=null}}}
+/* the watch together panel lives outside the player: keep it lined up with its button */
+let kpObs=null;
+function watchParty(){
+ const k=Q('#kp');if(!k||kpObs)return;
+ kpObs=new MutationObserver(()=>requestAnimationFrame(anchor));kpObs.observe(k,{attributes:true,attributeFilter:['class']});
+}
+function scan(){
+ const p=pl();
+ if(p){init(p);watchParty()}
+ else{clearInterval(infoT);if(ro){try{ro.disconnect()}catch{}ro=null}R.style.removeProperty('--kpl-pr');R.style.removeProperty('--kpl-ao')}
+}
 const app=D.getElementById('app');
 if(app)new MutationObserver(()=>requestAnimationFrame(scan)).observe(app,{childList:true});
+if(D.body)new MutationObserver(()=>{if(!kpObs)watchParty()}).observe(D.body,{childList:true});
 scan();
 const re=()=>{const p=pl();if(!p)return;place(p);measure();anchor()};
 addEventListener('resize',re);

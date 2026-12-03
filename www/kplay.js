@@ -542,9 +542,9 @@ V.watch=async function(type,id,vid){
    const qs=[...new Set(pls.filter(x=>!st.lang||x.langs.includes(st.lang)||!x.langs.length).map(x=>x.q).filter(Boolean))].sort((a,b)=>b-a);
    const fmtRate=p=>{const r=p&&p.mbps?p.mbps:(p&&window.KFit?KFit.rate(p):0);return r>0?(Math.round(r*10)/10)+' Mbps':''};
    const quals=qs.map(q=>{
-    const p=best(st.lang,q);
+    const p=exactQ(st.lang,q)||best(st.lang,q);
     const tgs=p?[p.mbps?(Math.round(p.mbps*10)/10)+' Mbps':'',p.dv?'Dolby Vision':p.hdr?'HDR':'',p.hevc?'HEVC':p.av1?'AV1':'',p.size?p.size.toFixed(1)+' GB':''].filter(Boolean):[];
-    return{q,label:qlab(q),on:q===st.q,tags:tgs};
+    return{q,label:qlab(q),on:cur&&cur.q?q===cur.q:q===st.q,tags:tgs};
    });
    const sameQ=st.q?pls.filter(x=>x.q===st.q&&(!st.lang||x.langs.includes(st.lang)||!x.langs.length)):[];
    const sources=sameQ.length>1?sameQ.slice().sort((a,b)=>cmp(rank(a,{lang:st.lang,q:st.q},null,bad),rank(b,{lang:st.lang,q:st.q},null,bad))).slice(0,8).map(p=>({
@@ -589,8 +589,8 @@ V.watch=async function(type,id,vid){
   }else if(popTab==='qual'){
    const qs=[...new Set(pls.filter(x=>!st.lang||x.langs.includes(st.lang)||!x.langs.length).map(x=>x.q).filter(Boolean))].sort((a,b)=>b-a);
    body=qs.length?'<h5>Quality</h5>'+qs.map(q=>{
-    const p=best(st.lang,q),extra=p?[p.dv?'Dolby Vision':p.hdr?'HDR':'',p.size?p.size.toFixed(1)+' GB':''].filter(Boolean).join(' \u00b7 '):'';
-    return row('data-q="'+q+'"',qlab(q),extra,q===st.q);
+    const p=exactQ(st.lang,q)||best(st.lang,q),extra=p?[p.dv?'Dolby Vision':p.hdr?'HDR':'',p.size?p.size.toFixed(1)+' GB':''].filter(Boolean).join(' \u00b7 '):'';
+    return row('data-q="'+q+'"',qlab(q),extra,cur&&cur.q?q===cur.q:q===st.q);
    }).join(''):'<p class="kn">Looking for qualities\u2026</p>';
    const v=VID(),rate=v?v.playbackRate:1;
    body+='<h5>Playback speed</h5><div class="kcs">'+[.5,.75,1,1.25,1.5,2].map(r=>chip('data-r="'+r+'"',r+'\u00d7',rate===r)).join('')+'</div>';
@@ -735,6 +735,14 @@ V.watch=async function(type,id,vid){
   const u=p&&p.url;if(!u)return;
   try{const m=/^(https?):\/\/(.+)$/i.exec(u);location.href='intent://'+m[2]+'#Intent;scheme='+m[1].toLowerCase()+';type=video/*;end'}catch{say('Could not open a player app')}
  }
+ /* a quality you pick is exact: the 4K row gives a 4K source and the 1080p row a 1080p source. Sources that failed before are only tried again when nothing else of that quality is left. (best() ranks failed and flagged files above the quality, which is how a 4K tap could answer "already playing 1080p".) */
+ function exactQ(lang,q){
+  const L=lang!=null?lang:st.lang;
+  const pool=playable().filter(x=>x.q===q&&(!L||x.langs.includes(L)||!x.langs.length));
+  const sorted=a=>a.map(s=>({s,k:rank(s,{lang:L,q},null,null)})).sort((a,b)=>cmp(a.k,b.k)).map(x=>x.s);
+  const good=pool.filter(x=>!bad.has(x.key)&&!(window.KSpeed&&KSpeed.dead(x.raw)));
+  return sorted(good)[0]||sorted(pool.filter(x=>!(cur&&x.key===cur.key)))[0]||sorted(pool)[0]||null;
+ }
  const choose=(lang,q)=>{
   if(q===0){
    const kp=LS.get('kpick',{});delete kp.q;if(lang!=null)kp.lang=lang;LS.set('kpick',kp);
@@ -745,9 +753,10 @@ V.watch=async function(type,id,vid){
    else{try{toast('Auto quality on')}catch{}}
    return;
   }
-  const p=best(lang!=null?lang:st.lang,q!=null?q:st.q);
-  if(!p){try{toast('No '+(lang||'matching')+' source found')}catch{}return}
-  if(p===cur){try{toast('Already playing in '+(lang||qlab(st.q)))}catch{}return}
+  const wantQ=q!=null?q:st.q;
+  const p=(wantQ>0?exactQ(lang,wantQ):null)||best(lang!=null?lang:st.lang,wantQ);
+  if(!p){try{toast('No '+(lang||(wantQ?qlab(wantQ):'matching'))+' source found')}catch{}return}
+  if(cur&&p.key===cur.key){try{toast('Already playing in '+(q>0&&!lang?qlab(cur.q):(lang||qlab(cur.q))))}catch{}return}
   const kp=LS.get('kpick',{});if(lang!=null)kp.lang=lang;if(q!=null)kp.q=q;LS.set('kpick',kp);
   if(lang!=null)st.lang=lang;
   try{toast('Switching to '+(lang||qlab(q))+'\u2026')}catch{}
@@ -880,12 +889,13 @@ V.watch=async function(type,id,vid){
   if(a){const A=audioList()[+a.dataset.a];if(A)A.set();setTimeout(renderPop,120);return}
   if(r&&v){v.playbackRate=+r.dataset.r;renderPop();return}
   if(t){pickSub(t.dataset.t);renderPop();return}
-  const s=g('[data-sz],[data-col],[data-bg],[data-edge],[data-font],[data-bold],[data-pos],[data-dl],[data-reset]');
+  const s=g('[data-sz],[data-col],[data-bg],[data-edge],[data-font],[data-bold],[data-pos],[data-dl],[data-reset],[data-preset]');
   if(s){
    const d=s.dataset,o={...SUBD,...LS.get('sub',{})};
    if(d.sz)updateSub({sz:+d.sz});else if(d.col)updateSub({col:d.col});else if(d.bg!=null)updateSub({bg:+d.bg});
    else if(d.edge)updateSub({edge:d.edge});else if(d.font)updateSub({font:d.font});else if(d.bold!=null)updateSub({bold:d.bold==='1'});
    else if(d.pos)updateSub({pos:+d.pos});else if(d.dl)updateSub({dl:Math.round(((+o.dl||0)+ +d.dl)*10)/10});
+   else if(d.preset){try{updateSub(JSON.parse(d.preset))}catch{}}
    else if(d.reset){LS.set('sub',{});try{applySub()}catch{}}
    styleCue();drawCue();renderPop();return;
   }

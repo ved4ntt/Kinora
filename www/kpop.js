@@ -44,6 +44,16 @@ function cueCss(o,frameH){
  const fs=o.px>0?Math.max(8,Math.round(o.px*k*10)/10):Math.max(9,Math.round(frameH*.042*2.3*(o.sz||100)/100*10)/10);
  return 'font-size:'+fs+'px;line-height:'+(o.lh||1.38)+';letter-spacing:'+(((o.ls||0)*k).toFixed(2))+'px;font-family:'+(FONTS[o.font]||FONTS.sans)+';font-weight:'+(o.bold?700:500)+';color:'+rgba(o.col||'#ffffff',o.op==null?1:o.op)+';text-shadow:'+(EDGE[o.edge||'shadow']||EDGE.shadow)+';background:'+rgba(o.bgc||'#000000',o.bg==null?.55:o.bg);
 }
+/* one-tap looks for the Style tab (they leave position and timing alone) */
+const PRESETS=[
+ ['Classic',{sz:100,px:0,col:'#ffffff',bg:.55,edge:'shadow',font:'sans',bold:false}],
+ ['Cinema',{sz:110,px:0,col:'#ffffff',bg:0,edge:'outline',font:'serif',bold:false}],
+ ['Soft',{sz:100,px:0,col:'#ffffff',bg:.35,edge:'shadow',font:'sans',bold:false}],
+ ['Yellow',{sz:120,px:0,col:'#ffe45c',bg:0,edge:'outline',font:'sans',bold:true}],
+ ['Large print',{sz:170,px:0,col:'#ffffff',bg:.9,edge:'none',font:'sans',bold:true}]
+];
+const isPre=(o,p)=>Object.keys(p).every(k=>{const a=o[k],b=p[k];if(k==='bg')return Math.abs((a==null?.55:a)-b)<.13;if(k==='sz')return Math.abs((a||100)-b)<12;if(k==='col')return String(a||'#ffffff').toLowerCase()===b;if(k==='px')return !(a>0);if(k==='bold')return !!a===b;return (a||(k==='edge'?'shadow':k==='font'?'sans':''))===b});
+const preCss=p=>'color:'+p.col+';background:'+rgba('#000000',p.bg)+';text-shadow:'+(EDGE[p.edge]||'none')+';font-family:'+(FONTS[p.font]||FONTS.sans)+';font-weight:'+(p.bold?800:500);
 const FRAME_H=132;
 /* the real position is a percentage of the whole screen; in the small frame it is spread so the line never touches the edge */
 const prevTop=p=>Math.max(28,Math.min(88,30+((p==null?88:p)-66)*2));
@@ -97,11 +107,17 @@ const seg=(attr,list,cur,same)=>'<div class="kq-seg" role="group">'+list.map(([v
 function subs(d){
  const o=d.opts||{},T=d.tracks||[];
  let h='<div class="kq-stick">'+preview(o)+'<div class="kq-stabs" role="tablist"><button type="button" role="tab" data-stab="tracks" aria-selected="'+(KPOPS()!=='style')+'" class="'+(KPOPS()!=='style'?'on':'')+'">Tracks</button><button type="button" role="tab" data-stab="style" aria-selected="'+(KPOPS()==='style')+'" class="'+(KPOPS()==='style'?'on':'')+'">Style</button></div></div><div class="kq-sub kq-sub-tracks">';
- h+=sec('Track');
+ const langsT=[];T.forEach(t=>{const n=split(t.n).title,f=langsT.find(x=>x.n===n);if(f)f.c++;else langsT.push({n,c:1})});
+ const curT=T.find(t=>t.on);
+ h+=sec('Track',T.length?'<small>'+(d.offOn?'Off':curT?esc(split(curT.n).title):'')+'</small>':'');
+ if(langsT.length>1)h+='<div class="kq-fl" role="group" aria-label="Filter by language"><button type="button" data-sfl="" class="on">All <small>'+T.length+'</small></button>'+langsT.map(l=>'<button type="button" data-sfl="'+esc(l.n)+'">'+esc(l.n)+' <small>'+l.c+'</small></button>').join('')+'</div>';
+ if(T.length>8)h+='<div class="kq-find"><input type="search" data-sfq placeholder="Search subtitles" aria-label="Search subtitles" autocomplete="off" spellcheck="false"></div>';
  h+='<div class="kq-list" role="listbox"><button class="kq-row'+(d.offOn?' on':'')+'" data-t="off" role="option" aria-selected="'+(!!d.offOn)+'"><span class="kq-t">Off</span>'+ck+'</button>'+
-  T.map(t=>'<button class="kq-row'+(t.on?' on':'')+'" data-t="'+esc(t.id)+'" role="option" aria-selected="'+(!!t.on)+'"><span class="kq-t">'+esc(split(t.n).title)+'</span>'+tags([t.kind==='video'?'In video':'Add-on'].concat(split(t.n).tags))+ck+'</button>').join('')+'</div>';
+  T.map(t=>'<button class="kq-row'+(t.on?' on':'')+'" data-t="'+esc(t.id)+'" data-lang="'+esc(split(t.n).title)+'" data-find="'+esc(String(t.n||'').toLowerCase())+'" role="option" aria-selected="'+(!!t.on)+'"><span class="kq-t">'+esc(split(t.n).title)+'</span>'+tags([t.kind==='video'?'In video':'Add-on'].concat(split(t.n).tags))+ck+'</button>').join('')+'</div>';
  if(!T.length)h+=empty('No subtitles from your add-ons yet. They load a few seconds after the video starts.');
+ else h+='<p class="kq-none" hidden>No subtitles match.</p>';
  h+='</div><div class="kq-sub kq-sub-style">';
+ h+=sec('Presets')+'<div class="kq-pre">'+PRESETS.map(([n,p])=>'<button type="button" data-preset="'+esc(JSON.stringify(p))+'" class="'+(isPre(o,p)?'on':'')+'"><span class="kq-pv" style="'+preCss(p)+'">Aa</span><b>'+n+'</b></button>').join('')+'</div>';
  h+=sec('Appearance','<button class="kq-link" data-reset="1">Reset</button>');
  const bg=o.bg==null?.55:o.bg;
  h+='<div class="kq-ctl"><label>Size</label><div class="kq-rng"><input type="range" data-rng="sz" min="50" max="220" step="5" value="'+(o.sz||100)+'" aria-label="Subtitle size"><output data-out="sz">'+(o.sz||100)+'%</output></div></div>'+
