@@ -96,11 +96,12 @@ function qual(d){
 const seg=(attr,list,cur,same)=>'<div class="kq-seg" role="group">'+list.map(([v,n])=>'<button '+attr+'="'+v+'" class="'+((same?same(v,cur):String(v)===String(cur))?'on':'')+'">'+n+'</button>').join('')+'</div>';
 function subs(d){
  const o=d.opts||{},T=d.tracks||[];
- let h=preview(o);
+ let h='<div class="kq-stick">'+preview(o)+'<div class="kq-stabs" role="tablist"><button type="button" role="tab" data-stab="tracks" aria-selected="'+(KPOPS()!=='style')+'" class="'+(KPOPS()!=='style'?'on':'')+'">Tracks</button><button type="button" role="tab" data-stab="style" aria-selected="'+(KPOPS()==='style')+'" class="'+(KPOPS()==='style'?'on':'')+'">Style</button></div></div><div class="kq-sub kq-sub-tracks">';
  h+=sec('Track');
  h+='<div class="kq-list" role="listbox"><button class="kq-row'+(d.offOn?' on':'')+'" data-t="off" role="option" aria-selected="'+(!!d.offOn)+'"><span class="kq-t">Off</span>'+ck+'</button>'+
   T.map(t=>'<button class="kq-row'+(t.on?' on':'')+'" data-t="'+esc(t.id)+'" role="option" aria-selected="'+(!!t.on)+'"><span class="kq-t">'+esc(split(t.n).title)+'</span>'+tags([t.kind==='video'?'In video':'Add-on'].concat(split(t.n).tags))+ck+'</button>').join('')+'</div>';
  if(!T.length)h+=empty('No subtitles from your add-ons yet. They load a few seconds after the video starts.');
+ h+='</div><div class="kq-sub kq-sub-style">';
  h+=sec('Appearance','<button class="kq-link" data-reset="1">Reset</button>');
  const bg=o.bg==null?.55:o.bg;
  h+='<div class="kq-ctl"><label>Size</label><div class="kq-rng"><input type="range" data-rng="sz" min="50" max="220" step="5" value="'+(o.sz||100)+'" aria-label="Subtitle size"><output data-out="sz">'+(o.sz||100)+'%</output></div></div>'+
@@ -111,7 +112,7 @@ function subs(d){
   '<div class="kq-ctl"><label>Background</label>'+seg('data-bg',[['0','None'],['.35','Soft'],['.6','Dark'],['.9','Solid']],bg,(v,c)=>Math.abs(+v-c)<.13)+'</div>'+
   '<div class="kq-ctl"><label>Edge</label>'+seg('data-edge',[['none','None'],['shadow','Shadow'],['outline','Outline']],o.edge||'shadow')+'</div>'+
   '<div class="kq-ctl"><label>Font</label><div class="kq-seg" role="group">'+[['sans','Sans'],['serif','Serif'],['mono','Mono']].map(([v,n])=>'<button data-font="'+v+'" class="'+((o.font||'sans')===v?'on':'')+'">'+n+'</button>').join('')+'<button data-bold="'+(o.bold?0:1)+'" class="'+(o.bold?'on':'')+'"><b>B</b></button></div></div>'+
-  '<div class="kq-ctl"><label>Timing<small>if subtitles come too early or late</small></label><div class="kq-step"><button data-dl="-0.5" aria-label="Show subtitles earlier">\u2212</button><b data-out="dl">'+((+o.dl||0)>0?'+':'')+(+(o.dl||0)).toFixed(1)+' s</b><button data-dl="0.5" aria-label="Show subtitles later">+</button></div></div>';
+  '<div class="kq-ctl"><label>Timing<small>if subtitles come too early or late</small></label><div class="kq-step"><button data-dl="-0.5" aria-label="Show subtitles earlier">\u2212</button><b data-out="dl">'+((+o.dl||0)>0?'+':'')+(+(o.dl||0)).toFixed(1)+' s</b><button data-dl="0.5" aria-label="Show subtitles later">+</button></div></div></div>';
  return h;
 }
 
@@ -128,7 +129,7 @@ function render(d){
  return '<div class="kq-top">'+head+
   (d.heart?'<button class="kq-ib kheart" data-d aria-label="Support the add-on" title="Support the add-on">'+IC.heart+'</button>':'')+
   '<button class="kq-ib kq-x" data-close aria-label="Close">'+IC.x+'</button></div>'+
-  '<div class="kpb kq-body" data-pane="'+tab+'" role="tabpanel">'+body+'</div>';
+  '<div class="kpb kq-body" data-pane="'+tab+'" data-st="'+KPOPS()+'" role="tabpanel">'+body+'</div>';
 }
 
 /* update the preview and the value labels while a slider moves, without redrawing the popup (a redraw would drop the slider) */
@@ -140,5 +141,6 @@ function live(root,o){
  set('sz',(o.sz||100)+'%');set('px',pxName(o.px));set('lh',(+(o.lh||1.38)).toFixed(2));set('pos',posName(o.pos==null?88:o.pos));set('dl',((+o.dl||0)>0?'+':'')+(+(o.dl||0)).toFixed(1)+' s');
 }
 
-window.KPop={render,live,split,posName,bgName,cueCss,preview};
+const KPOPS=()=>(window.KPop&&window.KPop.stab==='style')?'style':'tracks';
+window.KPop={stab:'tracks',render,live,split,posName,bgName,cueCss,preview};
 })();

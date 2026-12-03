@@ -264,13 +264,14 @@ E.play=function(s,ctx,t0){
  const key=ctx.vid||ctx.id;let last=0;
  const markW=()=>{if(!v.duration||v.currentTime/v.duration<.9)return;if(ctx.vid){const w=EW();if(!w[ctx.vid]){w[ctx.vid]=1;LS.set('ew',w)}}else if(!stOf(ctx).w)setSt(ctx,{w:true})};
  const setBuf=on=>{const p=Q('#pl');if(p)p.classList.toggle('buf',!!on)};
+ let lastSeek=0,nudge=0;
  const stallRecover=()=>{
   if(my!==seq||v.paused||v.readyState>=3)return;
   setBuf(true);
   if(HL){try{HL.startLoad()}catch{}}
-  try{v.currentTime+=0.05}catch{}
+  nudge=1;setTimeout(()=>{nudge=0},400);try{v.currentTime+=0.05}catch{}
   clearTimeout(stallT);
-  stallT=setTimeout(()=>{if(my===seq&&!v.paused&&v.readyState<3&&CFG().autoSwitch!==false)fail('This source keeps stalling.','slow')},30000);
+  stallT=setTimeout(()=>{if(my===seq&&!v.paused&&v.readyState<3&&CFG().autoSwitch!==false&&navigator.onLine&&Date.now()-lastSeek>45000)fail('This source keeps stalling.','slow')},30000);
  };
 
  /* after a jump the spinner stays until a new picture is really on screen (audio alone is not "playing") */
@@ -300,8 +301,11 @@ E.play=function(s,ctx,t0){
  /* repeated buffering: 3 stalls inside a minute means this source cannot keep up with your connection. Another source at the SAME resolution takes over (see KPlay.fail). */
  let stl=[];
  const noteStall=()=>{
-  const t=Date.now();stl=stl.filter(x=>t-x<60000);stl.push(t);
-  if(stl.length>=3&&my===seq&&!v.paused&&CFG().autoSwitch!==false&&(KPlay.alts?KPlay.alts():0)>0){stl=[];say('This source keeps buffering. Trying a faster one\u2026');fail('This source keeps buffering.','slow')}
+  const t=Date.now();
+  /* buffering right after you jump around the seek bar is normal, so it never counts against the source (nor does being offline) */
+  if(v.seeking||t-lastSeek<15000||!navigator.onLine)return;
+  stl=stl.filter(x=>t-x<90000);stl.push(t);
+  if(stl.length>=4&&my===seq&&!v.paused&&CFG().autoSwitch!==false&&(KPlay.alts?KPlay.alts():0)>0){stl=[];say('This source keeps buffering. Trying a faster one\u2026');fail('This source keeps buffering.','slow')}
  };
  v.addEventListener('waiting',()=>{
   if(!started)return;
@@ -309,7 +313,7 @@ E.play=function(s,ctx,t0){
   setBuf(true);clearTimeout(stallT);stallT=setTimeout(stallRecover,5000);
  });
  v.addEventListener('stalled',()=>{if(started&&v.readyState<3){setBuf(true);clearTimeout(stallT);stallT=setTimeout(stallRecover,5000)}});
- v.addEventListener('seeking',()=>{if(started){setBuf(true);frameWait()}});
+ v.addEventListener('seeking',()=>{if(nudge)nudge=0;else{lastSeek=Date.now();stl=[]}if(started){setBuf(true);frameWait()}});
  v.addEventListener('seeked',()=>{if(nat||!v.requestVideoFrameCallback){if(v.readyState>=3)setBuf(false)}});
  v.addEventListener('playing',()=>{
   const first=!started;started=true;clearTimeout(wd);clearTimeout(stallT);if(!fw)setBuf(false);
@@ -352,7 +356,7 @@ E.play=function(s,ctx,t0){
  if(!nat&&v.getVideoPlaybackQuality){
   let lastN=-1,t1=0;
   E._fz=setInterval(()=>{
-   if(my!==seq||!started||v.paused||v.seeking||v.readyState<3||!v.videoWidth){lastN=-1;t1=0;return}
+   if(my!==seq||!started||v.paused||v.seeking||Date.now()-lastSeek<20000||v.readyState<3||!v.videoWidth){lastN=-1;t1=0;return}
    const n=v.getVideoPlaybackQuality().totalVideoFrames;
    if(n>0&&n===lastN){
     if(!t1)t1=Date.now();const dt=Date.now()-t1;
