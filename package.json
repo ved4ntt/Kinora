@@ -5,10 +5,13 @@
   "author": "Kinora",
   "main": "electron/main.js",
   "scripts": {
-    "start": "electron .",
-    "build:win": "electron-builder --win --x64 --publish never",
-    "cf:dev": "npx wrangler pages dev www",
-    "deploy:cf": "npx wrangler pages deploy www"
+    "start": "node scripts/bundle.mjs && electron .",
+    "bundle": "node scripts/bundle.mjs",
+    "bundle:min": "node scripts/bundle.mjs --minify",
+    "build:win": "node scripts/bundle.mjs && electron-builder --win --x64 --publish never",
+    "cap:sync": "node scripts/bundle.mjs && npx cap sync android",
+    "cf:dev": "node scripts/bundle.mjs && npx wrangler dev",
+    "deploy:cf": "node scripts/bundle.mjs && npx wrangler deploy"
   },
   "dependencies": {
     "electron-updater": "^6.3.9",
@@ -19,6 +22,7 @@
   "devDependencies": {
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8",
+    "esbuild": "^0.24.0",
     "@capacitor/android": "^6.1.2",
     "@capacitor/app": "^6.0.2",
     "@capacitor/assets": "^3.0.5",
@@ -44,7 +48,7 @@
     },
     "files": [
       "electron/**",
-      "www/**",
+      "www-dist/**",
       "package.json"
     ],
     "asarUnpack": [

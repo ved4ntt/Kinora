@@ -1,7 +1,7 @@
 {
   "appId": "app.kinora.player",
   "appName": "Kinora",
-  "webDir": "www",
+  "webDir": "www-dist",
   "backgroundColor": "#07080b",
   "server": {
     "androidScheme": "http",

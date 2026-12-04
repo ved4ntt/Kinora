@@ -1,3 +1,10 @@
 name = "kinora"
 compatibility_date = "2026-01-01"
-pages_build_output_dir = "./www"
+
+# Kinora on Cloudflare Workers: the website is served as static assets (no Worker code needed).
+# Build first:  npm run bundle   (makes www-dist/ with the merged CSS and JS)
+# Then:         npm run cf:dev   (local preview)   or   npm run deploy:cf   (publish)
+[assets]
+directory = "./www-dist"
+# any address that is not a file (for example /title/movie/tt123) opens the app, like the old _redirects rule did
+not_found_handling = "single-page-application"
