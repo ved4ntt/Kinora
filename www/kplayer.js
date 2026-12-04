@@ -19,6 +19,9 @@ const ICON={
  pause:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>'
 };
 const pl=()=>Q('#pl.kp');
+/* real offline / online events only: navigator.onLine is unreliable in the Android WebView, so kplay.js never trusts it for switching sources */
+addEventListener('offline',()=>{window.__koff=true});
+addEventListener('online',()=>{window.__koff=false});
 const vid=()=>Q('#vw video',pl()||D);
 const mmss=s=>{s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
 

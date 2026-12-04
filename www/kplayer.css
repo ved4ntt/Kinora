@@ -28,6 +28,8 @@
  --kpl-ctl:104px;
 }
 html[data-theme="amoled"]{--pl-s1:rgba(0,0,0,.34);--pl-s2:rgba(0,0,0,.5);--pl-s3:rgba(0,0,0,.58);--pl-line:rgba(255,255,255,.1)}
+/* phones: the same look with a cheaper blur (big blurs over a playing video cost a lot of GPU time on mid-range phones, and on Android the video is drawn behind the page) */
+@media(pointer:coarse){:root{--pl-blur:blur(10px);--pl-blur-strong:blur(16px);--pl-s1:rgba(30,34,46,.34);--pl-s2:rgba(30,34,46,.46);--pl-s3:rgba(32,36,50,.62)}}
 
 /* ---------------------------------------------------------------- top bar */
 html body #pl.kp #top{

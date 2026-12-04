@@ -1,0 +1,73 @@
+/* Kinora details page (kdetail.css). Loaded last.
+   - Seasons: a big heading, text season tabs (the chosen one gets a soft blur chip) and a horizontally scrolling row of wide episode cards
+     (still, "S4 E2" chip, title, three lines of story, date, blue progress bar for episodes you have started)
+   - Banner: the title in its official lettering (title logo image) instead of plain text
+   - Banner blend: the banner picture fades into the page so the blurred ambient colour behind it shows through, on every theme */
+
+/* ---------------------------------------------------------------- banner: title logo */
+html body .kt-logo{display:block;width:auto;height:auto;max-width:min(560px,74vw);max-height:clamp(84px,17vh,180px);object-fit:contain;object-position:left bottom;filter:drop-shadow(0 6px 26px rgba(0,0,0,.6))}
+html body .kh-h.kh-logo{margin:0 0 clamp(12px,1.6vh,20px);font-size:0;line-height:0;text-shadow:none}
+@media(max-width:820px){html body .kt-logo{max-width:78vw;max-height:110px}}
+
+/* ---------------------------------------------------------------- banner: blend into the page */
+html body .kt-hero,html body .kh-hero{background:transparent!important}
+html body .kt-bg,html body .kh-bg{-webkit-mask-image:linear-gradient(to bottom,#000 0,#000 56%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0,#000 56%,transparent 100%)}
+html body .kt-hero:before{background:linear-gradient(90deg,color-mix(in srgb,var(--bg,#0d1017) 86%,transparent),color-mix(in srgb,var(--bg,#0d1017) 34%,transparent) 52%,transparent 82%)!important;-webkit-mask-image:none!important;mask-image:none!important}
+html body .kt,html body .kt-s{background:transparent!important}
+
+/* ---------------------------------------------------------------- seasons: heading + tabs */
+html body .kt-s>h2{font:700 clamp(26px,2.3vw,36px)/1.15 Manrope,system-ui,sans-serif;letter-spacing:-.01em}
+html body .kt-tabs{display:flex;gap:6px;overflow-x:auto;padding:4px clamp(18px,4vw,56px) 16px;scrollbar-width:none}
+html body .kt-tabs button{flex:none;height:auto;padding:clamp(13px,1.1vw,17px) clamp(18px,1.6vw,26px);border:0;border-radius:18px;background:transparent;color:var(--mu,rgba(255,255,255,.62));font:650 clamp(14.5px,1.2vw,19px)/1 Manrope,system-ui,sans-serif;cursor:pointer;transition:background .25s,color .25s,transform .3s cubic-bezier(.34,1.45,.64,1)}
+html body .kt-tabs button:hover{color:#fff;background:rgba(255,255,255,.06)}
+html body .kt-tabs button:active{transform:scale(.95)}
+html body .kt-tabs button.on{background:rgba(255,255,255,.1);color:#fff;font-weight:800;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+
+/* ---------------------------------------------------------------- seasons: episode row */
+.kte-wrap{position:relative}
+html body #kt-el{position:relative;display:flex!important;grid-template-columns:none;gap:clamp(14px,1.3vw,24px);overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scroll-padding-left:clamp(18px,4vw,56px);padding:4px clamp(18px,4vw,56px) 22px;scrollbar-width:none;overscroll-behavior-x:contain;cursor:grab}
+html body #kt-el::-webkit-scrollbar{display:none}
+html body #kt-el.drag{cursor:grabbing;scroll-snap-type:none}
+
+html body .kt-ep.kte{
+ position:relative;display:block!important;flex:0 0 clamp(300px,25.8vw,500px);aspect-ratio:1.66;padding:0!important;overflow:hidden;
+ border-radius:18px!important;border:1px solid rgba(255,255,255,.14)!important;background:#12151c!important;
+ scroll-snap-align:start;isolation:isolate;transform:none!important;box-shadow:0 10px 30px rgba(0,0,0,.28);
+ transition:transform .38s cubic-bezier(.34,1.45,.64,1),border-color .25s,box-shadow .3s;user-select:none;-webkit-user-select:none;
+}
+html body .kt-ep.kte:hover{transform:translateY(-4px)!important;border-color:rgba(255,255,255,.3)!important;box-shadow:0 18px 44px rgba(0,0,0,.4)}
+html body .kt-ep.kte:active{transform:scale(.985)!important}
+html body .kt-ep.kte.on{border-color:rgba(255,255,255,.55)!important;box-shadow:0 0 0 1px rgba(255,255,255,.3),0 18px 44px rgba(0,0,0,.4)}
+html body .kt-ep.kte:focus-visible{outline:2px solid #fff;outline-offset:3px}
+html body .kt-ep.kte img.kte-img{position:absolute;inset:0;z-index:0;width:100%!important;height:100%!important;aspect-ratio:auto;object-fit:cover;border-radius:0!important;opacity:1!important;-webkit-user-drag:none;transition:transform .7s cubic-bezier(.22,1,.36,1),opacity .3s}
+html body .kt-ep.kte:hover img.kte-img{transform:scale(1.045)}
+html body .kt-ep.kte.wtd img.kte-img{opacity:.6!important}
+.kte-shade{position:absolute;inset:0;z-index:1;background:linear-gradient(to top,rgba(0,0,0,.92) 0%,rgba(0,0,0,.72) 34%,rgba(0,0,0,.16) 66%,transparent 100%)}
+.kte-b{position:absolute;left:0;right:0;bottom:0;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:0 clamp(14px,1.2vw,20px) clamp(26px,2vw,32px);text-align:left}
+.kte-n{display:inline-block;padding:4px 9px;border-radius:8px;background:rgba(255,255,255,.14);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#fff;font:700 clamp(11px,.85vw,13px)/1 Manrope,system-ui,sans-serif;letter-spacing:.02em}
+.kte-t{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;max-width:100%;color:#fff;font:800 clamp(18px,1.5vw,24px)/1.18 Manrope,system-ui,sans-serif;letter-spacing:-.01em;text-shadow:0 2px 12px rgba(0,0,0,.5)}
+.kte-o{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:rgba(255,255,255,.84);font:500 clamp(13px,1vw,15.5px)/1.45 Manrope,system-ui,sans-serif;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+.kte-o:empty{display:none}
+.kte-d{align-self:flex-end;margin-top:2px;color:rgba(255,255,255,.78);font:700 clamp(12px,.9vw,14px)/1 Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.kte-d:empty{display:none}
+.kte-p{position:absolute;left:clamp(14px,1.2vw,20px);right:clamp(14px,1.2vw,20px);bottom:12px;z-index:3;height:5px;overflow:hidden;border-radius:99px;background:rgba(255,255,255,.28)}
+.kte-p i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#2f80ed,#56a8ff)}
+
+/* watched toggle: a small blur circle in the corner */
+html body .kt-ep.kte .kt-w{position:absolute;top:10px;right:10px;z-index:3;display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.38);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#fff;opacity:0;transform:scale(.85);transition:opacity .2s,transform .3s cubic-bezier(.34,1.45,.64,1),background .2s}
+html body .kt-ep.kte:hover .kt-w,html body .kt-ep.kte:focus-visible .kt-w,html body .kt-ep.kte.wtd .kt-w{opacity:1;transform:none}
+html body .kt-ep.kte .kt-w.on{background:#fff;color:#0a0b0e}
+html body .kt-ep.kte .kt-w svg{width:16px;height:16px}
+@media(hover:none){html body .kt-ep.kte .kt-w{opacity:1;transform:none}}
+
+/* arrows (desktop) */
+.kte-ar{position:absolute;top:calc(50% - 11px);z-index:5;display:grid;place-items:center;width:46px;height:46px;padding:0;border:1px solid rgba(255,255,255,.14);border-radius:50%;background:rgba(20,24,32,.5);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:#fff;cursor:pointer;opacity:0;transition:opacity .25s,transform .3s cubic-bezier(.34,1.45,.64,1)}
+.kte-ar.l{left:12px}.kte-ar.r{right:12px}
+.kte-ar svg{width:22px;height:22px}
+.kte-wrap:hover .kte-ar{opacity:1}
+.kte-ar:hover{transform:scale(1.08)}
+@media(hover:none){.kte-ar{display:none}}
+
+@media(max-width:820px){html body .kt-ep.kte{flex-basis:min(82vw,420px)}}
+body.reduce .kt-ep.kte,body.reduce .kte-ar,body.reduce img.kte-img{transition:none!important}
+@media(prefers-reduced-motion:reduce){html body .kt-ep.kte,html body .kt-ep.kte img.kte-img,.kte-ar{transition:none!important}}

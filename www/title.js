@@ -21,17 +21,25 @@ V.title=async function(type,id){
  const info=[['Released',rel],['Language',m.language],['Country',m.country],['Director',[].concat(m.director||[]).join(', ')],['Writers',[].concat(m.writer||[]).join(', ')],['Awards',m.awards],['IMDb rating',m.imdbRating&&m.imdbRating+' / 10']].filter(x=>x[1]);
  const label=()=>{const c=cur(),p=progFor(m),res=p&&(type==='movie'||p.vid===sel);return ic('play')+(res?'Resume':'Play')+(type!=='movie'&&c.season!=null?' S'+c.season+' E'+c.episode:'')};
  const s0=stOf(m),saved=inLib(m),RXK=['love','like','dislike'];
- const ep=v=>'<div class="kt-ep'+(v.id===sel?' on':'')+(EW()[v.id]?' wtd':'')+'" data-v="'+h(v.id)+'"><img loading="lazy" src="'+h(v.thumbnail||'')+'" alt=""><div><b>'+v.episode+'. '+h(v.title||v.name||'Episode '+v.episode)+'</b><small>'+(v.released?new Date(v.released).toLocaleDateString():'')+'</small><p>'+h((v.overview||v.description||'').slice(0,160))+'</p></div><button class="kt-w'+(EW()[v.id]?' on':'')+'" data-w="'+h(v.id)+'" aria-label="Mark as watched">'+ic('check')+'</button></div>';
+ const dfmt=d=>{try{return new Date(d).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}catch{return''}};
+ const epPct=v=>{try{const p=LS.get('prog',{})[v.id];return p&&p.d>0&&p.t>30?Math.min(100,Math.round(100*p.t/p.d)):0}catch{return 0}};
+ const ep=v=>{
+  const pc=epPct(v),w=EW()[v.id],img=v.thumbnail||m.background||m.poster||'';
+  return '<div class="kt-ep kte'+(v.id===sel?' on':'')+(w?' wtd':'')+'" data-v="'+h(v.id)+'" tabindex="0" role="button"><img class="kte-img" loading="lazy" decoding="async" src="'+h(img)+'" alt=""><span class="kte-shade"></span>'+
+   '<button class="kt-w'+(w?' on':'')+'" data-w="'+h(v.id)+'" aria-label="Mark as watched">'+ic('check')+'</button>'+
+   '<span class="kte-b"><span class="kte-n">S'+v.season+' E'+v.episode+'</span><span class="kte-t">'+h(v.title||v.name||'Episode '+v.episode)+'</span><span class="kte-o">'+h((v.overview||v.description||'').slice(0,240))+'</span><span class="kte-d">'+(v.released?h(dfmt(v.released)):'')+'</span></span>'+
+   (pc?'<span class="kte-p" aria-label="'+pc+'% watched"><i style="width:'+pc+'%"></i></span>':'')+'</div>';
+ };
  const epList=s=>vids.filter(v=>v.season===s).map(ep).join('');
  const pc=c=>'<div class="kt-pc" data-n="'+h(c.name)+'">'+(c.photo?'<img referrerpolicy="no-referrer" src="'+h(c.photo)+'" alt="">':'<span>'+h((c.name||'?')[0])+'</span>')+'<b>'+h(c.name)+'</b><small>'+h(c.character||'')+'</small></div>';
 
  app.innerHTML='<div class="kt"><section class="kt-hero"><div class="kt-bg" style="background-image:url(\''+h(m.background||m.poster||'')+'\')"></div><div class="kt-in kh-fade">'+
-  '<h1 class="kh-h">'+h(m.name)+'</h1>'+
+  (window.KLogo?KLogo(m):'<h1 class="kh-h">'+h(m.name)+'</h1>')+
   '<div class="kh-meta">'+(m.imdbRating?'<b>'+(window.KSTAR||'\u2605 ')+h(m.imdbRating)+'</b>':'')+[m.releaseInfo||m.year,m.runtime].filter(Boolean).map(x=>'<span>'+h(String(x))+'</span>').join('')+(m.genres||[]).slice(0,3).map(g=>'<span>'+h(g)+'</span>').join('')+(adult(m)?'<span>E \u00b7 Adult content</span>':'')+'</div>'+
   '<p class="kh-d kt-d" id="kt-d">'+h(m.description||'')+'</p>'+
   '<div class="kt-ac"><button class="kh-btn" id="kt-play">'+label()+'</button><button class="kt-b" id="kt-src">Sources</button><button class="kt-b'+(saved?' on':'')+'" id="kt-lib">'+(saved?'In my list':'My list')+'</button><button class="kt-b'+(s0.l?' on':'')+'" id="kt-wl">Watch later</button><button class="kt-b'+(s0.w?' on':'')+'" id="kt-wd">Watched</button>'+
   '<span class="kt-rx">'+RXK.map(r=>'<button data-r="'+r+'" class="'+(s0.r===r?'on '+r:'')+'" aria-label="'+r+'">'+ic(RX[r])+'</button>').join('')+'</span></div></div></section>'+
-  (type!=='movie'&&vids.length?sec('Episodes','<div class="kt-tabs" id="kt-st">'+seasons.map(s=>'<button class="'+(s===season?'on':'')+'" data-s="'+s+'">'+(s?'Season '+s:'Specials')+'</button>').join('')+'</div><div id="kt-el">'+epList(season)+'</div>'):'')+
+  (type!=='movie'&&vids.length?sec('Seasons','<div class="kt-tabs" id="kt-st">'+seasons.map(s=>'<button class="'+(s===season?'on':'')+'" data-s="'+s+'">'+(s?'Season '+s:'Specials')+'</button>').join('')+'</div><div class="kte-wrap"><div id="kt-el">'+epList(season)+'</div><button type="button" class="kte-ar l" aria-label="Scroll episodes left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="kte-ar r" aria-label="Scroll episodes right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>'):'')+
   (cast.length?sec('Cast','<div class="kh-sc kt-cast" id="kt-cast">'+cast.map(pc).join('')+'</div>'):'')+
   (trl.length?sec('Trailers','<div class="kh-sc">'+trl.map(y=>'<div class="kt-tr" data-y="'+h(y)+'" style="background-image:url(\'https://img.youtube.com/vi/'+h(y)+'/hqdefault.jpg\')">'+ic('play')+'</div>').join('')+'</div>'):'')+
   (info.length?sec('Details','<div class="kt-dg">'+info.map(x=>'<div><small>'+h(x[0])+'</small>'+h(x[1])+'</div>').join('')+'</div>'):'')+
@@ -61,8 +69,11 @@ V.title=async function(type,id){
    if(w){const x=EW();if(x[w.dataset.w])delete x[w.dataset.w];else x[w.dataset.w]=1;LS.set('ew',x);w.classList.toggle('on');e.classList.toggle('wtd');return}
    sel=e.dataset.v;QA('.kt-ep',app).forEach(y=>y.classList.toggle('on',y===e));paintPlay();play();
   });
-  $('#kt-st').onclick=e=>{const b=e.target.closest('button');if(!b)return;QA('#kt-st button',app).forEach(x=>x.classList.toggle('on',x===b));season=+b.dataset.s;$('#kt-el').innerHTML=epList(season);bind()};
+  $('#kt-st').onclick=e=>{const b=e.target.closest('button');if(!b)return;QA('#kt-st button',app).forEach(x=>x.classList.toggle('on',x===b));season=+b.dataset.s;$('#kt-el').innerHTML=epList(season);$('#kt-el').scrollLeft=0;bind()};
   bind();
+  /* start with the episode you are on in view, and let the arrows page through the row */
+  {const row=$('#kt-el'),on=row&&row.querySelector('.kt-ep.on');if(on)row.scrollLeft=Math.max(0,on.offsetLeft-row.clientWidth/2+on.offsetWidth/2);
+   QA('.kte-ar',app).forEach(b=>b.onclick=()=>{const r=$('#kt-el');if(r)r.scrollBy({left:(b.classList.contains('l')?-1:1)*r.clientWidth*.8,behavior:'smooth'})})}
  }
  const cm=addons.find(x=>x.core),g=(m.genres||[])[0];
  if(cm&&g)call(cm,'catalog',type,'top','genre='+encodeURIComponent(g)).then(r=>{const l=(r.metas||[]).filter(x=>x.id!==id).slice(0,16),b=$('#kt-more');if(b&&l.length)b.innerHTML=sec('More like this','<div class="kh-sc">'+l.map(tile).join('')+'</div>')}).catch(()=>{});
