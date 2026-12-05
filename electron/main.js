@@ -92,7 +92,8 @@ function nav(dir) {
 
 async function createWindow() {
   const srvInfo = await startServer({
-    www: path.join(__dirname, '..', 'www'),
+    // the merged copy made by scripts/bundle.mjs (one CSS and two JS files instead of ~90) when it exists, else the plain sources
+    www: require('fs').existsSync(path.join(__dirname, '..', 'www-dist', 'index.html')) ? path.join(__dirname, '..', 'www-dist') : path.join(__dirname, '..', 'www'),
     tmp: path.join(app.getPath('userData'), 'cache'),
   });
   const { port } = srvInfo; stopJobs = srvInfo.killAll;

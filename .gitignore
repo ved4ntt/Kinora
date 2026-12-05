@@ -1,5 +1,6 @@
 node_modules
 dist
+www-dist
 android
 logs/*.json
 logs/*.txt

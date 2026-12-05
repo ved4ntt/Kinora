@@ -535,7 +535,8 @@ function startServer({ www, tmp, port = 38787 }) {
     }
   }
   app.use('/hls', express.static(tmp));
-  app.use(express.static(www));
+  // the merged bundles have the content hash in their name, so the app never has to ask again whether they changed
+  app.use(express.static(www, { setHeaders: (res, p) => { if (/[\\/]k0?\.[0-9a-f]{8}\.(js|css)$/.test(p)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); } }));
 
   setInterval(() => {
     const now = Date.now();

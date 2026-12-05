@@ -22,6 +22,8 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: npm install
+      # One CSS and two JS files instead of ~90 (the app starts and changes pages faster); Capacitor reads www-dist
+      - run: node scripts/bundle.mjs
       # Every push gets its own version (0.3.<number of commits>), so every build is a new release
       - run: node scripts/stamp-version.js
       - run: npx cap add android

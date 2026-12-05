@@ -361,7 +361,7 @@ function buildDock(){
  addEventListener('hashchange',()=>setTimeout(sync,30));addEventListener('resize',sync);
  new MutationObserver(()=>{if(dk.offsetWidth)sync()}).observe(APP()||D.body,{childList:true});
  setTimeout(sync,60);setTimeout(sync,600);
- Q('[data-n=prof]',dk).onclick=()=>openSheet();
+ Q('[data-n=prof]',dk).onclick=()=>{location.hash='#/settings'};
  window.KxDock={sync};
 }
 function openSheet(){

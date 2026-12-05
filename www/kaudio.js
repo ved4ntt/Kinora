@@ -61,10 +61,12 @@ function attach(v,s,opt){
  function go(){
   if(dead)return;
   const my=++gen;quiet();ready=false;pending=true;clearTimeout(armT);
+  /* 4K files: ffmpeg has to read through the whole file to take the sound out of it, so it needs more lead and a longer start window */
+  if(((v.videoWidth||0)>=3000||(v.videoHeight||0)>=1700)&&lead<2.4)lead=2.4;
   const T=vt()+lead;t0=T;
   let once=false;
   clearTimeout(failT);
-  failT=setTimeout(()=>{if(my===gen&&pending&&!dead){pending=false;if(++tries>2)fail('The sound took too long to start.');else schedule()}},12000);
+  failT=setTimeout(()=>{if(my===gen&&pending&&!dead){pending=false;if(++tries>2)fail('The sound took too long to start.');else schedule()}},((v.videoWidth||0)>=3000||(v.videoHeight||0)>=1700)?30000:12000);
   A.onerror=()=>{if(my!==gen||dead)return;pending=false;if(++tries>2)fail('The sound could not be decoded.');else schedule(600)};
   A.oncanplay=()=>{
    if(my!==gen||dead||once)return;once=true;

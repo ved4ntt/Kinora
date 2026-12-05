@@ -34,7 +34,7 @@ root.innerHTML='<nav class="kdp" id="kdl2" aria-label="Main"><i class="kdn-ind" 
  '<div class="kdp" id="kdr2">'+
   '<div class="kds" id="kds"><button type="button" class="kdi" id="kds-b" aria-label="Search" title="Search ( / )">'+svg('search')+'</button><input id="kds-i" type="text" placeholder="Search movies, series, anime" autocomplete="off" spellcheck="false" aria-label="Search" tabindex="-1"><kbd class="kds-k" aria-hidden="true">/</kbd><button type="button" class="kds-x" id="kds-x" aria-label="Clear search" hidden>'+svg('x')+'</button></div>'+
   '<button type="button" class="kdi" id="kdw" aria-label="Watch together" title="Watch together">'+svg('people')+'</button>'+
-  '<button type="button" class="kdi" id="kdg" aria-label="Settings" title="Settings">'+svg('gear')+'</button>'+
+  '<button type="button" class="kdi" id="kdg" aria-label="Settings" title="Settings" hidden tabindex="-1" style="display:none">'+svg('gear')+'</button>'+
   (APP?'':'<button type="button" class="kdi" id="kdl-b" aria-label="Get the app" title="Get the app">'+svg('down')+'</button>')+
   '<button type="button" class="kdi kav" id="kda" aria-label="Profile" title="Profile"><em></em></button>'+
  '</div>';
@@ -83,7 +83,7 @@ function mark(){
  root.classList.toggle('hide',/^(watch|profiles)$/.test(a));
  if(!/^search$/.test(a)&&D.activeElement!==si){si.value='';sx.hidden=true;box.classList.remove('open')}
  closePop();
- track(460);
+ Q('#kda',root).classList.toggle('on',/^(settings|profile)$/.test(a));track(460);
 }
 let lastAv='';
 const avDraw=()=>{try{const n=String(+LS.get('av',0)||0);if(n===lastAv)return;const e=Q('#kda em',root);if(e){lastAv=n;e.innerHTML=avatarSvg(+n)}}catch{}};
@@ -186,6 +186,9 @@ Q('#kdg',root).onclick=e=>{
 };
 
 /* ---------- Get the app (website only) is handled in kfix.js through #kdl-b ---------- */
+/* Profile and settings are one place now: the avatar opens the settings page (profile card, switch profile, sign in, watch together and every setting), no popups */
+Q('#kda',root).onclick=e=>{e.stopPropagation();closePop();if(!/^#\/settings/.test(location.hash))location.hash='#/settings'};
+Q('#kda',root).title='Profile and settings';Q('#kda',root).setAttribute('aria-label','Profile and settings');
 window.KDock={refresh(){lastAv='';avDraw()},track};
 
 mark();place(true);avDraw();

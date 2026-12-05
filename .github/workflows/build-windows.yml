@@ -36,6 +36,8 @@ jobs:
           Get-ChildItem build/mpv | Format-Table Name, Length
       # Every push gets its own version (0.3.<number of commits>), so every build is a new release
       - run: node scripts/stamp-version.js
+      # One CSS and two JS files instead of ~90 (the app starts and changes pages faster); the app and the installer use www-dist
+      - run: node scripts/bundle.mjs
       - run: npx electron-builder --win --x64 --publish never
       # A copy with a fixed name, so https://github.com/ved4ntt/Kinora/releases/latest/download/Kinora-Setup.exe always works
       - shell: bash

@@ -138,12 +138,45 @@ function pill(){
  if(!p){p=D.createElement('div');p.id='kupdp';D.body.append(p)}
  p.innerHTML=S.s==='downloading'?'<span>Downloading update\u2026 '+S.p+'%</span><span style="display:block;width:90px;height:4px;border-radius:9px;background:rgba(255,255,255,.14);overflow:hidden"><i style="display:block;height:100%;width:'+S.p+'%;background:#f1efea;transition:width .3s"></i></span><span style="width:8px"></span>':'<span>'+(S.s==='ready'?'Update ready':'Kinora '+h(S.v)+' is available')+'</span><button data-upd="act">'+(S.s==='ready'?(W?'Restart':'Install'):'Update')+'</button><button data-upd="later" aria-label="Later">\u00d7</button>';
 }
+/* ---- update popup: what is new, and download / install, all inside the app ---- */
+let mo=false,seen='';try{seen=LS.get('updSeen','')}catch{}
+const inl=s=>h(s).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>');
+/* release notes arrive as markdown (Android, GitHub) or as HTML (Windows): both become a short, safe list */
+const md=t=>{
+ t=String(t||'').replace(/<li[^>]*>/gi,'\n- ').replace(/<\/(p|div|h\d|ul|ol)>/gi,'\n').replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");
+ let out='',open=false;
+ for(const raw of t.split(/\r?\n/)){
+  const l=raw.trim();if(!l||/^this is a beta release/i.test(l))continue;
+  if(/^[-*\u2022]\s+/.test(l)){if(!open){out+='<ul>';open=true}out+='<li>'+inl(l.replace(/^[-*\u2022]\s+/,''))+'</li>';continue}
+  if(open){out+='</ul>';open=false}
+  out+=/^#{1,4}\s+/.test(l)?'<h5>'+inl(l.replace(/^#{1,4}\s+/,''))+'</h5>':'<p>'+inl(l)+'</p>';
+ }
+ return out+(open?'</ul>':'');
+};
+function modal(){
+ let m=Q('#kupdm');
+ const live=/available|downloading|ready/.test(S.s);
+ const want=live&&!later&&!Q('#pl')&&(mo||((S.s==='available'||S.s==='ready')&&seen!==S.v+':'+S.s));
+ if(!want){if(m){m.classList.remove('on');setTimeout(()=>{if(m&&!m.classList.contains('on'))m.remove()},320)}return}
+ const key=S.s+'|'+S.v+'|'+S.notes.length;
+ if(!m){m=D.createElement('div');m.id='kupdm';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','kupdm-t');D.body.append(m);requestAnimationFrame(()=>m.classList.add('on'))}
+ if(m.dataset.k!==key){
+  m.dataset.k=key;
+  const btn=S.s==='available'?(W?'Download update':'Get update'):S.s==='ready'?(W?'Restart to update':'Install now'):'Downloading\u2026';
+  m.innerHTML='<div class="kupdm-bd" data-upd="later"></div><div class="kupdm-c"><div class="kupdm-h"><span class="kupdm-i"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></span><div><h3 id="kupdm-t">'+(S.s==='ready'?'Version '+h(S.v)+' is ready':'Kinora '+h(S.v)+' is available')+'</h3><small>You have '+h(S.cur||'this build')+'</small></div></div>'+
+   '<div class="kupdm-n">'+(md(S.notes)||'<p>Fixes and improvements.</p>')+'</div>'+
+   (S.s==='downloading'?'<div class="kupdm-p"><i style="width:'+S.p+'%"></i></div><small class="kupdm-m">'+h(S.m||('Downloading\u2026 '+S.p+'%'))+'</small>':(S.m?'<small class="kupdm-m">'+h(S.m)+'</small>':''))+
+   '<div class="kupdm-a"><button type="button" class="btn" data-upd="later">'+(S.s==='downloading'?'Hide':'Later')+'</button><button type="button" class="btn p" data-upd="act"'+(S.s==='downloading'?' disabled':'')+'>'+btn+'</button></div></div>';
+ }else{
+  const i=Q('.kupdm-p i',m),t=Q('.kupdm-m',m);if(i)i.style.width=S.p+'%';if(t)t.textContent=S.m||('Downloading\u2026 '+S.p+'%');
+ }
+}
 function render(){
  const c=Q('#kupd-card');
  if(c){if(last!==S.s){const y=scrollY;page();scrollTo(0,y)}else c.innerHTML=card()}
- last=S.s;pill();
+ last=S.s;pill();modal();
 }
-D.addEventListener('click',e=>{const b=e.target.closest('[data-upd]');if(!b)return;if(b.dataset.upd==='later'){later=1;pill()}else act()});
+D.addEventListener('click',e=>{const b=e.target.closest('[data-upd]');if(!b)return;if(b.dataset.upd==='later'){if(S.s!=='downloading'){later=1;seen=S.v+':'+S.s;try{LS.set('updSeen',seen)}catch{}}mo=false;pill();modal()}else{if(S.s==='available')mo=true;act();modal()}});
 addEventListener('hashchange',pill);
 
 /* ---- automatic checks ---- */

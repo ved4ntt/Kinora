@@ -36,6 +36,10 @@ const ORDER=PROV.map(x=>x[0]);
 const DON=/donat|buy\s*me\s*a?\s*coffee|\bko-?fi\b|patreon|sponsor|support\s+(the\s+)?(dev|developer|project|us|add-?on)|tip\s*jar/i,DONH=/ko-fi\.com|buymeacoffee|patreon\.com|paypal\.me|razorpay\.com|upi:\/\//i;
 const resOf=t=>/\b(2160p?|4k|uhd)\b|3840\s*x\s*2160/i.test(t)?2160:/\b1440p?\b|2560\s*x\s*1440|\b2k\b/i.test(t)?1440:/\b1080p?\b|1920\s*x\s*1080|\bfhd\b/i.test(t)?1080:/\b720p?\b|1280\s*x\s*720/i.test(t)?720:/\b480p?\b|\bsd\b|854\s*x\s*480/i.test(t)?480:/\b(360p?|240p?)\b/i.test(t)?360:0;
 
+/* Decoders this device failed on. A decode / format error (not a network error) is remembered per codec; after two of them the next picks of the same quality
+   prefer other codecs for two weeks. It only breaks ties (it sits behind the quality in rank()), so it can never hide a quality you asked for. */
+function learnedRisk(p){try{const L=LS.get('kdecfail',{}),now=Date.now(),h=k=>L[k]&&now-L[k].at<12096e5&&L[k].n>=2;return(p.av1&&h('av1')?2:0)+(p.dv&&h('dv')?2:0)+(p.hevc&&h('hevc')?3:0)}catch{return 0}}
+function learnDecoderFail(p,why){try{const w=String(why||'');if(!p||!/decod|codec|MediaCodec|unsupported|not supported|unrecognized|format/i.test(w)||/network|timeout|timed out|http|status|connect|reset|dns/i.test(w))return;const k=p.av1?'av1':p.dv?'dv':p.hevc?'hevc':'';if(!k)return;const L=LS.get('kdecfail',{}),e=L[k]||{n:0,at:0};L[k]={n:e.n+1,at:Date.now()};LS.set('kdecfail',L)}catch{}}
 function parse(raw,an){
  if(!raw||typeof raw!=='object')return null;
  const b=raw.behaviorHints||{},url=raw.url||'';
@@ -83,7 +87,7 @@ const rank=(p,sel,pref,bad)=>{
  // App clients let learned startup speed outrank provider preference; web keeps provider-first ordering.
  /* KFit (ksource.js): clean copies first, then what keeps up with the measured speed, then files not squeezed too hard, then highest bitrate/size that fits */
  const [jk,ft,sv,sz,sz2]=window.KFit?KFit.keys(p):[0,0,0,0,0];
- const cr=window.KCaps&&KCaps.risk?KCaps.risk(p):0; /* kdev.js: Dolby Vision files with no HDR10 layer on a device with no Dolby Vision decoder, AV1 on a device without it */
+ const cr=(window.KCaps&&KCaps.risk?KCaps.risk(p):0)+learnedRisk(p); /* kdev.js: Dolby Vision files with no HDR10 layer on a device with no Dolby Vision decoder, AV1 on a device without it; plus decoders this device really failed on */
  const mTier=pr===0?0:pr>=500?2:1;
  return sel.pf?[bd,jk,(ft>=2?1:0),lm,mTier,hv,qd,cr,ft,sv,ps,sz,sz2,hd,pr,webScore(p),p.q?0:1]:[bd,jk,lm,qd,cr,ft,sv,ps,sz,sz2,hd,hv,pr,webScore(p),p.q?0:1];
 };
@@ -705,7 +709,7 @@ V.watch=async function(type,id,vid){
  KPlay.fail=(why,t,s,kind)=>{
   if(!live()||!cur||(s&&s._kk&&s._kk!==cur.key))return;
   bad.add(cur.key);
-  tried.push({p:cur.prov,q:cur.q,why:String(why||'').replace(/^(ExoPlayer|mpv|VLC):\s*/,'')});
+  learnDecoderFail(cur,why);tried.push({p:cur.prov,q:cur.q,why:String(why||'').replace(/^(ExoPlayer|mpv|VLC):\s*/,'')});
   let n=null;
   if(kind==='slow'&&st.q){
    /* constant quality: the resolution never drops. Another source at the same resolution takes over, the lightest one that is not squeezed first. */
