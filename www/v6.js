@@ -63,7 +63,7 @@ const PAGES={
   const rows=addons.map((a,i)=>{
    const m=a.manifest||{},res=[...new Set((m.resources||[]).map(r=>r.name||r))].join(', ');
    const cfgb=m.behaviorHints&&m.behaviorHints.configurable?`<button class="btn" data-v6="cfg" data-i="${i}">Configure</button>`:'';
-   return `<div class="k6o">${m.logo?`<img class="k8l" loading="lazy" referrerpolicy="no-referrer" src="${h(m.logo)}" alt="">`:''}<span><b>${h(m.name||'Add-on')}</b><small>v${h(m.version||'')} · ${h(res)}</small><small>${h((m.description||'').slice(0,140))}</small></span><div class="k8b"><button class="btn" data-v6="up" data-i="${i}" aria-label="Move up">↑</button><button class="btn" data-v6="dn" data-i="${i}" aria-label="Move down">↓</button>${cfgb}<button class="btn" data-v6="rf" data-i="${i}">Refresh</button>${a.core?'<small>Built in</small>':`<button class="btn" data-v6="rm" data-i="${i}">Remove</button>`}</div></div>`;
+   return `<div class="k6o">${m.logo?`<img class="k8l" loading="lazy" referrerpolicy="no-referrer" src="${h(m.logo)}" alt="">`:''}<span><b>${h(m.name||'Add-on')}</b><small>v${h(m.version||'')} · ${h(res)}</small><small>${h((m.description||'').slice(0,140))}</small></span><div class="k8b"><button class="btn" data-v6="up" data-i="${i}" aria-label="Move up">↑</button><button class="btn" data-v6="dn" data-i="${i}" aria-label="Move down">↓</button>${cfgb}<button class="btn" data-v6="rf" data-i="${i}">Refresh</button>${a.url===CINEMETA?'<small>Required</small>':`<button class="btn" data-v6="rm" data-i="${i}">Remove</button>`}</div></div>`;
   }).join('');
   const rec=RECS.map((r,i)=>`<div class="k6o"><span><b>${h(r[0])}</b><small>${h(r[1])}</small></span>${has2(r[2])?'<small>Installed</small>':`<button class="btn" data-v6="arec" data-i="${i}">Install</button>`}</div>`).join('');
   shell('Add-ons',sec(`Installed (${addons.length})`,rows)+sec('Add an add-on',inp('k6a','Paste an add-on link','Install','aadd')+note('Sources are add-ons that provide streams, subtitles and catalogs. Only add sources for content you have the right to watch.'))+sec('Recommended',rec),1);
@@ -147,7 +147,7 @@ D.addEventListener('click',async e=>{
  const a=b.dataset.v6,i=+b.dataset.i,n=addons.length;
  try{
   if(a==='up'||a==='dn'){const j=a==='up'?i-1:i+1;if(j<0||j>=n)return;[addons[i],addons[j]]=[addons[j],addons[i]];touch();PAGES.addons()}
-  else if(a==='rm'){addons.splice(i,1);touch();PAGES.addons()}
+  else if(a==='rm'){const x=addons[i];if(x&&x.url===CINEMETA){say('Cinemeta is needed for titles and search');return}if(x&&(x.core||x.kin)){const L=LS.get('krm',[]);if(!L.includes(x.url)){L.push(x.url);LS.set('krm',L)}}addons.splice(i,1);touch();PAGES.addons()}
   else if(a==='rf'){const x=addons[i];cache.delete(x.url);x.manifest=await getJSON(x.url);touch();say('Refreshed');PAGES.addons()}
   else if(a==='cfg'){open_(bs(addons[i].url)+'/configure')}
   else if(a==='aadd'){const u=(Q('#k6a').value||'').trim();if(!u)return;b.textContent='Installing…';try{const m=await addAddon(u);cache.clear();say('Installed '+m.name)}catch(x){say(errMsg(x))}PAGES.addons()}

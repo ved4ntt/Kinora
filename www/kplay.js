@@ -40,6 +40,8 @@ const resOf=t=>/\b(2160p?|4k|uhd)\b|3840\s*x\s*2160/i.test(t)?2160:/\b1440p?\b|2
    prefer other codecs for two weeks. It only breaks ties (it sits behind the quality in rank()), so it can never hide a quality you asked for. */
 function learnedRisk(p){try{const L=LS.get('kdecfail',{}),now=Date.now(),h=k=>L[k]&&now-L[k].at<12096e5&&L[k].n>=2;return(p.av1&&h('av1')?2:0)+(p.dv&&h('dv')?2:0)+(p.hevc&&h('hevc')?3:0)}catch{return 0}}
 function learnDecoderFail(p,why){try{const w=String(why||'');if(!p||!/decod|codec|MediaCodec|unsupported|not supported|unrecognized|format/i.test(w)||/network|timeout|timed out|http|status|connect|reset|dns/i.test(w))return;const k=p.av1?'av1':p.dv?'dv':p.hevc?'hevc':'';if(!k)return;const L=LS.get('kdecfail',{}),e=L[k]||{n:0,at:0};L[k]={n:e.n+1,at:Date.now()};LS.set('kdecfail',L)}catch{}}
+/* badge pack tags (kbadges.js) for a source: Remux, 4K, HDR10+, Atmos ... */
+function bdFor(p){try{return window.KBadges?KBadges.htmlFor(p&&p.raw):''}catch{return''}}
 function parse(raw,an){
  if(!raw||typeof raw!=='object')return null;
  const b=raw.behaviorHints||{},url=raw.url||'';
@@ -548,12 +550,12 @@ V.watch=async function(type,id,vid){
    const quals=qs.map(q=>{
     const p=exactQ(st.lang,q)||best(st.lang,q);
     const tgs=p?[p.mbps?(Math.round(p.mbps*10)/10)+' Mbps':'',p.dv?'Dolby Vision':p.hdr?'HDR':'',p.hevc?'HEVC':p.av1?'AV1':'',p.size?p.size.toFixed(1)+' GB':''].filter(Boolean):[];
-    return{q,label:qlab(q),on:cur&&cur.q?q===cur.q:q===st.q,tags:tgs};
+    return{q,label:qlab(q),on:cur&&cur.q?q===cur.q:q===st.q,tags:tgs,bd:bdFor(p)};
    });
    const sameQ=st.q?pls.filter(x=>x.q===st.q&&(!st.lang||x.langs.includes(st.lang)||!x.langs.length)):[];
    const sources=sameQ.length>1?sameQ.slice().sort((a,b)=>cmp(rank(a,{lang:st.lang,q:st.q},null,bad),rank(b,{lang:st.lang,q:st.q},null,bad))).slice(0,8).map(p=>({
     key:p.key,
-    prov:p.prov,
+    prov:p.prov,bd:bdFor(p),
     on:!!(cur&&cur.key===p.key),
     fit:window.KFit?KFit.fit(p):0,
     tags:[fmtRate(p),p.dv?'DV':p.hdr?'HDR':'',p.hevc?'HEVC':p.av1?'AV1':'',p.size?p.size.toFixed(1)+' GB':''].filter(Boolean)

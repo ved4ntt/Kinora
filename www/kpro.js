@@ -58,12 +58,23 @@ D.addEventListener('click',e=>{
  else if(a==='edit'||a==='in')location.hash='#/profile';
  else if(a==='party'){try{KParty.open()}catch{try{toast('Watch together is not available right now')}catch{}}}
  else if(a==='out'){try{signOut()}catch{}}
+ else if(a==='restoreAddons'){try{LS.set('krm',[])}catch{}try{toast('Restoring built-in add-ons\u2026')}catch{}setTimeout(()=>location.reload(),700)}
 });
+/* add-ons you removed on purpose (built-in ones included) stay removed; this brings them back */
+function addonsExtra(){
+ const root=Q('.k6');if(!root||Q('#kp-rest',root))return;
+ let n=0;try{n=LS.get('krm',[]).length}catch{}
+ if(!n)return;
+ const h1=Q('h1',root);if(!h1)return;
+ h1.insertAdjacentHTML('afterend','<div class="k6c" id="kp-rest"><div class="k6o"><span><b>'+n+' built-in add-on'+(n>1?'s':'')+' removed</b><small>They stay hidden until you restore them. Kinora restarts to bring them back.</small></span><button class="btn" data-kp="restoreAddons">Restore</button></div></div>');
+}
 function wrapSettings(){
  const K=window.K6;if(!K||!K.PAGES||!K.PAGES.look||K.PAGES.look.__kp)return;
  const look=K.PAGES.look,hub=K.PAGES.hub;
  K.PAGES.look=function(){const r=look.apply(this,arguments);try{lookExtra()}catch{}return r};K.PAGES.look.__kp=1;
  K.PAGES.hub=function(){const r=hub.apply(this,arguments);try{hubExtra()}catch{}return r};
+ const ad=K.PAGES.addons;
+ if(typeof ad==='function'&&!ad.__kp){K.PAGES.addons=function(){const r=ad.apply(this,arguments);try{addonsExtra()}catch{}return r};K.PAGES.addons.__kp=1}
 }
 wrapSettings();
 

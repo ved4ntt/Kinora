@@ -26,6 +26,8 @@ const STUB=(id,name)=>({id,version:'1.0.0',name,description:name+' streams',reso
 const withT=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(Error('timeout')),ms))]);
 
 /* ================= built-in sources ================= */
+/* add-ons you removed on purpose (even built-in ones) stay removed: Settings > Add-ons > Restore built-in add-ons brings them back */
+const RM=()=>{try{return LS.get('krm',[])}catch{return[]}};
 function ensure(url,id,name){
  let a=addons.find(x=>x.url===url);
  if(!a){a={url,manifest:LS.get('kman:'+url,null)||STUB(id,name),core:1,kin:1};addons.push(a)}
@@ -56,8 +58,9 @@ function installSources(){
    }).catch(()=>{});
   });
   setTimeout(()=>rec.forEach(refresh),4000);
+  addons=addons.filter(a=>!RM().includes(a.url));
   LS.set('addons',addons);
-  setTimeout(()=>mine.forEach(refresh),1500);
+  setTimeout(()=>mine.filter(a=>addons.includes(a)).forEach(refresh),1500);
  }catch{}
 }
 {const b0=window.boot;window.boot=async()=>{installSources();return b0()}}

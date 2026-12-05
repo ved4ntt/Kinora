@@ -57,7 +57,9 @@ const mbps=()=>spd&&Date.now()-spd.t<6*3600e3?spd.mbps:connHint();
 /* usable stream bitrate budget (~94% of measured speed so e.g. 32+ Mbps internet cleanly picks a 30 Mbps source over 20 Mbps) */
 const budget=()=>{const m=mbps();return m?Math.max(1.5,Math.round(m*.94*10)/10):25};
 
-const KFit={rt:0,measure,mbps,budget,
+/* the speed test window (kspeedtest.js) hands its measured download speed to the source picker */
+const setMbps=m=>{if(m>0){spd={mbps:Math.round(m*10)/10,t:Date.now()};try{localStorage.setItem(K,JSON.stringify(spd))}catch{}}};
+const KFit={rt:0,measure,setMbps,mbps,budget,
  fast(){return this.mbps()>=25||this.budget()>=22},
  async retest(){spd=null;try{localStorage.removeItem(K)}catch{}return measure()},
  setRt(s){this.rt=+s||0},
