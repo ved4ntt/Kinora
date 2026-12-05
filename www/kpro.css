@@ -1,0 +1,115 @@
+/* Kinora style layer (kpro.css). Loaded after every other stylesheet. Works with kpro.js.
+   - Themes: Default (a soft dark, not too light and not too dark) and AMOLED (pure black). Set with html[data-theme].
+   - Performance mode (Settings > Look & feel): off keeps every blur; on removes them (and the heavy backgrounds behind them), so the app is cheaper to draw.
+   - Dock: plain blur instead of the liquid-glass lens, one soft sliding indicator, no popups (the avatar opens the settings page).
+   - Page changes: a short fade, no flash of the loader, no replayed entrance animations when you tap an option in settings.
+   - Settings home doubles as the profile page.
+   - Update popup (update.js). */
+
+/* ---------------------------------------------------------------- themes */
+:root{--kp-blur:blur(22px) saturate(150%);--kp-blur-strong:blur(34px) saturate(160%);--kp-spring:cubic-bezier(.34,1.45,.64,1);--kp-out:cubic-bezier(.22,1,.36,1)}
+html[data-theme="default"],html:not([data-theme]){
+ --bg:#151a24;--tx:#f1efea;--mu:#a4abb7;--gb:rgba(255,255,255,.13);--gl:rgba(255,255,255,.075);
+ --kp-s1:rgba(38,45,60,.52);--kp-s2:rgba(38,45,60,.66);--kp-line:rgba(255,255,255,.11);--kp-pop:#1c2230;
+}
+html[data-theme="amoled"]{
+ --bg:#000;--tx:#f1efea;--mu:#8f95a0;--gb:rgba(255,255,255,.1);--gl:rgba(255,255,255,.055);
+ --kp-s1:rgba(8,9,12,.58);--kp-s2:rgba(8,9,12,.72);--kp-line:rgba(255,255,255,.09);--kp-pop:#0b0c10;
+}
+html body{background:var(--bg)}
+/* the page fades into the theme colour, whichever theme is on */
+html body #amb:after{background:linear-gradient(color-mix(in srgb,var(--bg) 30%,transparent),color-mix(in srgb,var(--bg) 82%,transparent) 55%,var(--bg))}
+html[data-theme="amoled"] body #amb div.on{opacity:.4}
+html body .kt-hero:after{background:linear-gradient(to bottom,transparent,var(--bg))}
+
+/* ---------------------------------------------------------------- performance mode: no blur anywhere, plainer backgrounds */
+body.perf,html:has(body.perf){--kp-blur:none;--kp-blur-strong:none;--bl:0px;--bf:none;--pl-blur:none;--pl-blur-strong:none}
+body.perf *,body.perf *::before,body.perf *::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* surfaces that leaned on the blur to stay readable become solid */
+body.perf{--kp-s1:var(--kp-pop);--kp-s2:var(--kp-pop);--pl-s1:rgba(20,24,33,.88);--pl-s2:rgba(20,24,33,.94);--pl-s3:rgba(20,24,33,.97)}
+html[data-theme="amoled"] body.perf{--pl-s1:rgba(0,0,0,.86);--pl-s2:rgba(0,0,0,.94);--pl-s3:rgba(0,0,0,.97)}
+/* the big blurred colour behind pages is the most expensive thing on the screen: a flat colour instead */
+body.perf #amb{display:none}
+body.perf .kt-bg,body.perf .kh-bg{-webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent);mask-image:linear-gradient(to bottom,#000 55%,transparent)}
+body.perf *{text-shadow:none}
+body.perf .kte-n,body.perf .kt-ep.kte .kt-w,body.perf .kte-ar{background:rgba(20,24,33,.82)}
+
+/* ---------------------------------------------------------------- dock: plain blur, no lens */
+html body .klq-lens,html body .klq-hov{display:none!important}
+html body #kdn .kdp,html body #kxm{
+ background:var(--kp-s1)!important;border:1px solid var(--kp-line)!important;
+ -webkit-backdrop-filter:var(--kp-blur)!important;backdrop-filter:var(--kp-blur)!important;
+ box-shadow:0 10px 30px rgba(0,0,0,.26)!important;
+}
+html body #kdn .kdp::before,html body #kdn .kdp::after,html body #kxm::before,html body #kxm::after{display:none!important;content:none!important}
+html body #kdn .kdp{height:54px;padding:5px;gap:2px}
+html body #kdn .kdi{height:44px;color:var(--mu)!important;background:none!important;border-radius:99px!important;box-shadow:none!important;transition:color .2s,background .25s,transform .3s var(--kp-spring),padding .42s var(--kp-out)!important}
+html body #kdn .kdi svg{filter:none!important;stroke-width:1.9}
+html body #kdn .kdi:hover{color:#fff!important;background:rgba(255,255,255,.08)!important}
+html body #kdn .kdi:active{transform:scale(.93)}
+/* the open tab: a soft pill that slides between tabs (the old stylesheets hid it) */
+html body #kdl2 .kdn-ind{display:block!important;top:5px;bottom:5px;background:rgba(255,255,255,.17)!important;box-shadow:none!important;border-radius:99px;transition:transform .5s var(--kp-spring),width .5s var(--kp-spring),opacity .25s!important}
+html body #kdl2 .kdi.on{color:#fff!important;background:none!important}
+html body #kdr2 .kdi.on{background:rgba(255,255,255,.17)!important;color:#fff!important}
+html body #kdn .kdi.kav em{box-shadow:0 0 0 2px var(--kp-line)}
+html body #kdn .kdi.kav.on em{box-shadow:0 0 0 2px #fff}
+html body #kdn .kdi.kav:hover em{box-shadow:0 0 0 2px rgba(255,255,255,.5)}
+/* search opened in place */
+html body .kds.open{background:rgba(255,255,255,.1)}
+/* phone dock */
+html body #kxm{border-radius:26px!important}
+html body #kxm .kxm-i{color:var(--mu)!important;transition:color .2s,transform .3s var(--kp-spring)}
+html body #kxm .kxm-i.on,html body #kxm .kxm-i:hover{color:#fff!important}
+html body #kxm .kxm-i:active{transform:scale(.9)}
+html body #kxm .kxm-b{display:block!important;background:rgba(255,255,255,.15)!important;box-shadow:none!important;border-radius:20px;transition:transform .5s var(--kp-spring),width .5s var(--kp-spring)!important}
+html body #kxm .kxm-i svg{filter:none!important}
+
+/* ---------------------------------------------------------------- page changes */
+/* the entrance animation is played once by kpro.js (class .kin) instead of whenever a style changes, so tapping an option in settings never replays it */
+html body #app>.page:not(.kin),html body #app>.page.k6:not(.kin){animation:none!important}
+html body #app>.page.kin{animation:kpIn .26s var(--kp-out) both!important}
+@keyframes kpIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+html body #app{transition:opacity .09s linear}
+html body #app.kp-out{opacity:0}
+html body #app.kp-out .page,html body #app.kp-out .page *{animation:none!important}
+@media(prefers-reduced-motion:reduce){html body #app{transition:none}html body #app>.page.kin{animation:none!important}}
+body.reduce #app{transition:none}
+
+/* ---------------------------------------------------------------- settings home = profile page */
+.kp-me{display:flex;align-items:center;gap:16px;margin:4px 0 18px;padding:18px 20px;border-radius:24px;background:var(--kp-s1);border:1px solid var(--kp-line);-webkit-backdrop-filter:var(--kp-blur);backdrop-filter:var(--kp-blur)}
+.kp-me .kp-av{flex:none;width:68px;height:68px;border-radius:50%;overflow:hidden;box-shadow:0 0 0 2px var(--kp-line)}
+.kp-me .kp-av svg{width:100%;height:100%;display:block}
+.kp-me b{display:block;font:700 20px/1.2 Manrope,system-ui,sans-serif;letter-spacing:-.01em}
+.kp-me small{display:block;margin-top:3px;color:var(--mu);font-size:13px}
+.kp-qa{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 22px}
+.kp-qa button{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:16px;border:1px solid var(--kp-line);border-radius:20px;background:var(--kp-s1);color:var(--tx);font:650 14px Manrope,system-ui,sans-serif;text-align:left;cursor:pointer;-webkit-backdrop-filter:var(--kp-blur);backdrop-filter:var(--kp-blur);transition:background .2s,transform .3s var(--kp-spring)}
+.kp-qa button:hover{background:var(--kp-s2)}
+.kp-qa button:active{transform:scale(.97)}
+.kp-qa svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--mu)}
+.kp-qa small{display:block;margin-top:2px;color:var(--mu);font:500 12px Manrope,system-ui,sans-serif}
+
+/* ---------------------------------------------------------------- update popup */
+#kupdm{position:fixed;inset:0;z-index:400;display:grid;place-items:center;padding:20px;opacity:0;transition:opacity .25s}
+#kupdm.on{opacity:1}
+#kupdm .kupdm-bd{position:absolute;inset:0;background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#kupdm .kupdm-c{position:relative;box-sizing:border-box;width:min(480px,100%);max-height:min(82vh,640px);display:flex;flex-direction:column;gap:14px;padding:22px;border-radius:26px;background:var(--kp-pop);border:1px solid var(--kp-line);box-shadow:0 30px 80px rgba(0,0,0,.55);transform:translateY(14px) scale(.97);transition:transform .4s var(--kp-spring)}
+#kupdm.on .kupdm-c{transform:none}
+#kupdm .kupdm-h{display:flex;align-items:center;gap:14px}
+#kupdm .kupdm-i{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:15px;background:rgba(255,255,255,.1)}
+#kupdm .kupdm-i svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#kupdm h3{margin:0;font:700 18px/1.25 Manrope,system-ui,sans-serif}
+#kupdm .kupdm-h small{display:block;margin-top:2px;color:var(--mu);font-size:12.5px}
+#kupdm .kupdm-n{min-height:0;overflow:auto;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.05);font:500 13.5px/1.55 Manrope,system-ui,sans-serif;color:#d9dce2;overscroll-behavior:contain}
+#kupdm .kupdm-n h5{margin:10px 0 4px;font:700 11px Manrope,system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:var(--mu)}
+#kupdm .kupdm-n h5:first-child{margin-top:0}
+#kupdm .kupdm-n ul{margin:0;padding-left:18px}
+#kupdm .kupdm-n li{margin:3px 0}
+#kupdm .kupdm-n p{margin:0 0 6px}
+#kupdm .kupdm-n code{padding:1px 5px;border-radius:5px;background:rgba(255,255,255,.1);font-size:12px}
+#kupdm .kupdm-p{height:6px;overflow:hidden;border-radius:99px;background:rgba(255,255,255,.14)}
+#kupdm .kupdm-p i{display:block;height:100%;border-radius:99px;background:linear-gradient(to right,#fff,#e0f2fe,#7dd3fc);transition:width .3s}
+#kupdm .kupdm-m{display:block;margin-top:-6px;color:var(--mu);font-size:12.5px}
+#kupdm .kupdm-a{display:flex;justify-content:flex-end;gap:10px}
+#kupdm .kupdm-a .btn{min-width:96px}
+@media(max-width:520px){#kupdm{place-items:end center;padding:10px}#kupdm .kupdm-c{border-radius:24px}}
+body.perf #kupdm .kupdm-bd{background:rgba(0,0,0,.72)}

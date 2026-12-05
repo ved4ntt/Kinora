@@ -37,6 +37,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#07080b">
 <meta name="mobile-web-app-capable" content="yes">
+<script>try{var c=JSON.parse(localStorage.getItem('cfg')||'{}');document.documentElement.setAttribute('data-theme',c.theme==='amoled'?'amoled':'default');var m=document.querySelector('meta[name=theme-color]');if(m)m.content=c.theme==='amoled'?'#000000':'#151a24'}catch(e){}</script>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Kinora</title>
@@ -1174,7 +1175,7 @@ V.watch=async function(type,id,vid){
 
 /* ===== Kinora v3b: config, helpers, banner, search, library, settings, popups ===== */
 const CFG=()=>({hover:true,quality:'best',autoPlay:true,hdelay:650,autonext:true,skip:10,hideAdult:false,hero:true,reduce:false,rem:false,speed:1,resume:true,autosub:false,sublang:'English',...LS.get('cfg',{})});
-const applyCfg=()=>document.body.classList.toggle('reduce',CFG().reduce);
+const applyCfg=()=>{document.body.classList.toggle('reduce',CFG().reduce);try{window.KPro&&KPro.apply()}catch{}};
 const setCfg=p=>{LS.set('cfg',{...LS.get('cfg',{}),...p});applyCfg()};
 applyCfg();
 const SUBD={sz:100,col:'#ffffff',bg:.55,edge:'shadow',font:'sans',pos:88,dl:0,op:1,bold:false,bgc:'#000000'};
@@ -1598,25 +1599,25 @@ else if(!IS_APP&&'serviceWorker' in navigator&&/^https?:$/.test(location.protoco
 <link rel="stylesheet" href="kplay2.css">
 <link rel="stylesheet" href="kpop.css">
 <link rel="stylesheet" href="kfeel.css">
-<link rel="stylesheet" href="kliquid.css">
 <link rel="stylesheet" href="v15.css">
 <link rel="stylesheet" href="kz.css">
 <link rel="stylesheet" href="kpolish.css">
 <link rel="stylesheet" href="kplayer.css">
 <link rel="stylesheet" href="kdetail.css">
+<link rel="stylesheet" href="kpro.css">
 <script src="kavatar.js"></script>
 <script src="kx.js"></script>
 <script src="kaudio.js"></script>
 <script src="kdev.js"></script>
 <script src="kmpv.js"></script>
 <script src="kseg.js"></script>
-<script src="kliquid.js"></script>
 <script src="ksubs.js"></script>
 <script src="kfx.js"></script>
 <script src="kfeel.js"></script>
 <script src="kpolish.js"></script>
 <script src="kplayer.js"></script>
 <script src="kdetail.js"></script>
+<script src="kpro.js"></script>
 <script>boot()</script>
 </body>
 </html>

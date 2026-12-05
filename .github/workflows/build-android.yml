@@ -120,19 +120,51 @@ jobs:
             fi
           done
           tail -15 android/app/build.gradle
-      # If the VLC engine ever fails to compile, the app is built again without it (ExoPlayer only) instead of losing the whole release
-      - run: |
-          ./gradlew assembleRelease || {
+      # Print what Gradle is running on, so a configuration failure can be understood from the log alone
+      - name: Show Gradle environment
+        shell: bash
+        working-directory: android
+        run: |
+          java -version 2>&1 | head -3
+          echo "--- wrapper"; cat gradle/wrapper/gradle-wrapper.properties
+          echo "--- build.gradle"; cat build.gradle
+          echo "--- variables.gradle"; cat variables.gradle 2>/dev/null || true
+          echo "--- settings.gradle"; cat settings.gradle
+          echo "--- app/build.gradle (head)"; head -60 app/build.gradle
+          echo "--- capacitor versions"; node -p "['@capacitor/core','@capacitor/android','@capacitor/cli'].map(n=>n+' '+require('../node_modules/'+n+'/package.json').version).join('\n')"
+      # If the VLC engine ever fails to compile, the app is built again without it (ExoPlayer only) instead of losing the whole release.
+      # Every attempt is saved to a log (uploaded when the build fails) so the real Gradle error can be read.
+      - name: Build APK
+        shell: bash
+        working-directory: android
+        run: |
+          set -o pipefail
+          build() { ./gradlew assembleRelease --stacktrace --console=plain 2>&1 | tee "../gradle-$1.log"; }
+          build 1 || {
             echo "::warning::Build failed, retrying without the Capacitor player plugin"
             rm -f app/src/main/java/app/kinora/player/KinoraPlayerPlugin.java
-            ./gradlew assembleRelease || {
+            build 2 || {
               echo "::warning::Build failed with the VLC engine, retrying without it"
               rm -f app/src/main/java/app/kinora/player/VlcEngine.java
               sed -i "/libvlc-all/d" app/build.gradle
-              ./gradlew assembleRelease
+              build 3
             }
           }
-        working-directory: android
+      - name: Gradle error summary
+        if: failure()
+        shell: bash
+        run: |
+          for f in gradle-1.log gradle-2.log gradle-3.log; do
+            [ -f "$f" ] || continue
+            echo "=== $f: what went wrong"
+            grep -n -B2 -A14 "What went wrong" "$f" | head -60 || true
+          done
+      - name: Upload Gradle logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gradle-logs
+          path: gradle-*.log
       - run: cp android/app/build/outputs/apk/release/app-release.apk Kinora.apk
       # Publish a GitHub Release so installed copies can find the update (needs a new version in package.json)
       # Release notes come from CHANGELOG.md (the section for the version in package.json)

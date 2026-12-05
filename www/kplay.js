@@ -185,7 +185,7 @@ E.play=function(s,ctx,t0){
  const deadline=Date.now()+120000,tStart=performance.now();
  /* how long a source gets before it is given up on. Phones get more: hosts that need 10 to 25 s for the first picture are normal there, and a source that is
     still sending data keeps going (up to FLOW_MAX). The old 16 s limit is what made good sources look dead. */
- const START_MS=ANDROID?32000:16000,FLOW_MAX=ANDROID?60000:36000;
+ const START_MS=ANDROID?22000:16000,FLOW_MAX=ANDROID?50000:36000;
  const arm=(ms,grace)=>{clearTimeout(wd);
  const alt=(()=>{try{return(KPlay.alts?KPlay.alts():0)>0||!!(window.KEngineMore&&KEngineMore())}catch{return false}})();
  /* a working source needs 5 to 14 s for its first picture on a PC and up to 30 s on a phone connection, so the limit is START_MS, and it is extended while data keeps arriving (up to FLOW_MAX) */
@@ -208,7 +208,7 @@ E.play=function(s,ctx,t0){
   KProbe.test(s).then(r=>{
    if(my!==seq||started||dead)return;
    if(!r.ok){if(alts>0||(window.KEngineMore&&KEngineMore()))fail('This link is not a playable video (the host says it is gone or sent a web page).');return}
-   if(alts>0)arm(Math.max(2500,(r.slow?START_MS+8000:r.ms<700?(ANDROID?24000:14000):Math.min(ANDROID?40000:24000,(r.ms||0)*3+(ANDROID?16000:10000)))-(performance.now()-tStart)));
+   if(alts>0)arm(Math.max(2500,(r.slow?START_MS+8000:r.ms<700?(ANDROID?16000:14000):Math.min(ANDROID?30000:24000,(r.ms||0)*3+(ANDROID?12000:10000)))-(performance.now()-tStart)));
   }).catch(()=>{});
  }}catch{}
 
