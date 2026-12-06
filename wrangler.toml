@@ -1,10 +1,14 @@
 name = "kinora"
+main = "worker.js"
 compatibility_date = "2026-01-01"
 
-# Kinora on Cloudflare Workers: the website is served as static assets (no Worker code needed).
+# Kinora on Cloudflare Workers: the website is served as static assets, and worker.js answers only /api/badges (a small proxy for badge packs).
 # Build first:  npm run bundle   (makes www-dist/ with the merged CSS and JS)
 # Then:         npm run cf:dev   (local preview)   or   npm run deploy:cf   (publish)
 [assets]
 directory = "./www-dist"
+binding = "ASSETS"
 # any address that is not a file (for example /title/movie/tt123) opens the app, like the old _redirects rule did
 not_found_handling = "single-page-application"
+# the Worker runs first only for /api/*, everything else is served straight from the assets
+run_worker_first = ["/api/*"]

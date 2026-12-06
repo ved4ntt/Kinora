@@ -113,3 +113,43 @@ body.reduce #app{transition:none}
 #kupdm .kupdm-a .btn{min-width:96px}
 @media(max-width:520px){#kupdm{place-items:end center;padding:10px}#kupdm .kupdm-c{border-radius:24px}}
 body.perf #kupdm .kupdm-bd{background:rgba(0,0,0,.72)}
+
+/* ---------------------------------------------------------------- one dock everywhere: the rounded pill from the phone, on desktop and tablet too */
+html body #kxm{display:flex!important;width:min(92vw,440px);bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+html body #kdn,html body #kd,html body .kd-m{display:none!important}
+html body.kxm-pad #app>.page:not(.kpp){padding-bottom:max(var(--kp-pad,0px),120px)}
+@media(min-width:761px){html body #kxm{height:62px}html body #kxm .kxm-i{font-size:12px}}
+
+/* ---------------------------------------------------------------- badge packs (kbadges.js) */
+.kbg-row{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 2px}
+.kbg{display:inline-flex;align-items:center;justify-content:center;height:22px;min-width:22px;padding:0 7px;border:1px solid transparent;border-radius:7px;font:700 10.5px/1 Manrope,system-ui,sans-serif;letter-spacing:.02em;white-space:nowrap}
+.kbg .kbg-i{display:block;height:14px;width:auto;max-width:54px;object-fit:contain}
+
+/* ---------------------------------------------------------------- internet speed test window (kspeedtest.js) */
+#kspd{position:fixed;inset:0;z-index:410;display:grid;place-items:center;padding:20px;opacity:0;transition:opacity .25s}
+#kspd.on{opacity:1}
+#kspd .kspd-bd{position:absolute;inset:0;background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#kspd .kspd-c{position:relative;box-sizing:border-box;width:min(420px,100%);display:flex;flex-direction:column;align-items:center;gap:14px;padding:22px 22px 18px;border-radius:28px;background:var(--kp-pop);border:1px solid var(--kp-line);box-shadow:0 30px 80px rgba(0,0,0,.55);transform:translateY(14px) scale(.97);transition:transform .4s var(--kp-spring)}
+#kspd.on .kspd-c{transform:none}
+#kspd .kspd-h{align-self:stretch;display:flex;align-items:center;justify-content:space-between}
+#kspd h3{margin:0;font:700 18px Manrope,system-ui,sans-serif}
+#kspd .kspd-x{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:inherit;cursor:pointer}
+#kspd .kspd-x svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+#kspd .kspd-g{position:relative;width:196px;height:196px}
+#kspd .kspd-g svg{width:100%;height:100%;transform:rotate(-90deg)}
+#kspd .kspd-g circle{fill:none;stroke-width:7;stroke-linecap:round}
+#kspd .kspd-g .t{stroke:rgba(255,255,255,.1)}
+#kspd .kspd-g .a{stroke:url(#none);stroke:#9fd2ff;filter:drop-shadow(0 0 8px rgba(160,200,255,.6));transition:stroke-dashoffset .25s linear}
+#kspd .kspd-v{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#kspd .kspd-v b{font:800 46px/1 Manrope,system-ui,sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#kspd .kspd-v small{margin-top:4px;color:var(--mu);font:600 13px Manrope,system-ui,sans-serif}
+#kspd .kspd-p{margin:0;min-height:18px;color:var(--mu);font:600 13.5px Manrope,system-ui,sans-serif;text-align:center}
+#kspd .kspd-r{align-self:stretch;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#kspd .kspd-r div{padding:10px 6px;border-radius:14px;background:rgba(255,255,255,.06);text-align:center}
+#kspd .kspd-r small{display:block;color:var(--mu);font:600 10.5px Manrope,system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase}
+#kspd .kspd-r b{display:block;margin-top:4px;font:700 13px Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#kspd .kspd-a{align-self:stretch;display:flex;gap:10px}
+#kspd .kspd-a .btn{flex:1}
+#kspd .kspd-f{color:var(--mu);font:500 11.5px Manrope,system-ui,sans-serif;text-align:center}
+body.perf #kspd .kspd-bd{background:rgba(0,0,0,.72)}
+#kspd-card .btn{white-space:nowrap}

@@ -57,6 +57,9 @@ import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import com.getcapacitor.BridgeActivity;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -100,6 +103,11 @@ public class MainActivity extends BridgeActivity {
   private final ConcurrentHashMap<String, String> probes = new ConcurrentHashMap<>();
   private final ExecutorService pool = Executors.newFixedThreadPool(4);
   private volatile long updId = -1;
+  /* in-app update download (see downloadApp): the APK lives in the app's own cache folder, never in Downloads */
+  private volatile boolean updRunning = false;
+  private volatile String updState = "none";
+  private volatile long updGot = 0, updTotal = 0;
+  private volatile File updFile = null;
   private String pendingMime = "";
   private int netRetries = 0;
   private int httpTry = 0;
@@ -253,6 +261,26 @@ public class MainActivity extends BridgeActivity {
           return true;
         } catch (Throwable e) { return false; }
       }
+      /** In-app update download: the APK is saved in the app's own storage (no copy in Downloads, no system notification); the page shows the progress with dlStatusApp(). The installer opens by itself when it is done. */
+      @JavascriptInterface
+      public boolean downloadApp(final String url, final String name) {
+        try {
+          if (updRunning) return true;
+          final String safe = name.replaceAll("[^A-Za-z0-9._-]", "_");
+          updRunning = true; updState = "running"; updGot = 0; updTotal = 0; updFile = null;
+          kp.edit().putString("updName", safe).apply();
+          pool.execute(() -> doDownloadApp(url, safe));
+          return true;
+        } catch (Throwable e) { updRunning = false; return false; }
+      }
+      /** {"state":"none|running|ok|failed","p":0-100,"bytes":n,"total":n} */
+      @JavascriptInterface
+      public String dlStatusApp() {
+        int p = updTotal > 0 ? (int) Math.min(100L, updGot * 100L / updTotal) : 0;
+        return "{\"state\":\"" + updState + "\",\"p\":" + p + ",\"bytes\":" + updGot + ",\"total\":" + updTotal + "}";
+      }
+      /** Opens the installer for the update downloaded by downloadApp(). */
+      @JavascriptInterface public boolean installApp() { return openInstaller(); }
     }, "KinoraNative");
 
     w.addJavascriptInterface(new Object() {
@@ -427,6 +455,109 @@ public class MainActivity extends BridgeActivity {
     return false;
   }
 
+  private void doDownloadApp(String url, String name) {
+    HttpURLConnection c = null;
+    try {
+      File dir = new File(getCacheDir(), "updates");
+      if (!dir.exists()) dir.mkdirs();
+      File[] old = dir.listFiles();
+      if (old != null) for (File f : old) f.delete();
+      File out = new File(dir, name);
+      String cur = url;
+      for (int hop = 0; hop < 6; hop++) {
+        c = (HttpURLConnection) new URL(cur).openConnection();
+        c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(25000);
+        c.setRequestProperty("User-Agent", "KinoraApp");
+        int code = c.getResponseCode();
+        if (code >= 300 && code < 400) {
+          String loc = c.getHeaderField("Location");
+          c.disconnect();
+          c = null;
+          if (loc == null) throw new IOException("redirect without a target");
+          cur = new URL(new URL(cur), loc).toString();
+          continue;
+        }
+        if (code != 200) throw new IOException("HTTP " + code);
+        break;
+      }
+      if (c == null) throw new IOException("too many redirects");
+      updTotal = c.getContentLengthLong();
+      try (InputStream in = c.getInputStream(); FileOutputStream fo = new FileOutputStream(out)) {
+        byte[] buf = new byte[64 * 1024];
+        int n;
+        while ((n = in.read(buf)) > 0) { fo.write(buf, 0, n); updGot += n; }
+      }
+      if (updTotal > 0 && updGot < updTotal) throw new IOException("the download was cut short");
+      updFile = out;
+      updState = "ok";
+      runOnUiThread(() -> openInstaller());
+    } catch (Throwable e) {
+      updState = "failed";
+    } finally {
+      updRunning = false;
+      try { if (c != null) c.disconnect(); } catch (Throwable ignored) {}
+    }
+  }
+
+  private boolean openInstaller() {
+    try {
+      File f = updFile;
+      if (f == null || !f.exists()) {
+        String nm = kp.getString("updName", "");
+        if (!nm.isEmpty()) f = new File(new File(getCacheDir(), "updates"), nm);
+      }
+      if (f == null || !f.exists()) return false;
+      if (!canInstallApks()) { openInstallSettings(); return false; }
+      Uri u = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", f);
+      Intent i = new Intent(Intent.ACTION_VIEW);
+      i.setDataAndType(u, "application/vnd.android.package-archive");
+      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+      startActivity(i);
+      return true;
+    } catch (Throwable e) { return false; }
+  }
+
+  /** compares dotted versions: negative when a is older than b */
+  private static int verCmp(String a, String b) {
+    String[] x = a.split("[^0-9]+"), y = b.split("[^0-9]+");
+    for (int i = 0; i < Math.max(x.length, y.length); i++) {
+      int p = 0, q = 0;
+      try { p = i < x.length && !x[i].isEmpty() ? Integer.parseInt(x[i]) : 0; } catch (Throwable ignored) {}
+      try { q = i < y.length && !y[i].isEmpty() ? Integer.parseInt(y[i]) : 0; } catch (Throwable ignored) {}
+      if (p != q) return p < q ? -1 : 1;
+    }
+    return 0;
+  }
+
+  /** Once the new version is running, its downloaded installer is deleted automatically (from the app's storage, and any copy the older system downloader left in Downloads). */
+  private void cleanInAppUpdates() {
+    try {
+      if (updRunning) return;
+      PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+      String cur = pi.versionName == null ? "" : pi.versionName;
+      File dir = new File(getCacheDir(), "updates");
+      File[] fs = dir.listFiles();
+      if (fs != null) for (File f : fs) {
+        String v = f.getName().replaceAll("^Kinora-", "").replaceAll("\\.apk$", "");
+        if (cur.isEmpty() || verCmp(cur, v) >= 0) f.delete(); /* installed version is the same or newer: the file is no longer needed */
+      }
+      File[] left = dir.listFiles();
+      if (left == null || left.length == 0) kp.edit().remove("updName").apply();
+    } catch (Throwable ignored) {}
+    try {
+      File pub = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+      PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+      String cur = pi.versionName == null ? "" : pi.versionName;
+      File[] fs = pub == null ? null : pub.listFiles((d, n) -> n.startsWith("Kinora-") && n.endsWith(".apk"));
+      if (fs != null) for (File f : fs) {
+        String v = f.getName().replaceAll("^Kinora-", "").replaceAll("\\.apk$", "");
+        if (cur.isEmpty() || verCmp(cur, v) >= 0) f.delete();
+      }
+    } catch (Throwable ignored) {}
+  }
+
   private boolean canInstallApks() {
     try { return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls(); } catch (Throwable e) { return true; }
   }
@@ -442,6 +573,7 @@ public class MainActivity extends BridgeActivity {
 
   /** After an update, the downloaded APK is no longer needed: remove it from Downloads. */
   private void cleanOldUpdate() {
+    cleanInAppUpdates();
     try {
       long id = kp.getLong("updId", -1);
       String nm = kp.getString("updName", "");

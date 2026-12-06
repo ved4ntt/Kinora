@@ -66,12 +66,12 @@ async function check(){
  }catch{S.s='error';S.m='Could not reach the update server. Trying again in a minute.';if((S.retry=(S.retry||0)+1)<4)setTimeout(()=>{if(S.s==='error')check()},60000*S.retry)}
  S.at=Date.now();render();
 }
-/* Android: the download runs in the system download manager; the page follows it so the app shows the same progress bar as on Windows */
+/* Android: the app downloads the file itself (into its own storage, no system notification) and follows it; the same progress bar and popup as on Windows. The file is deleted by the app once the new version runs. */
 let tk=0;
 function track(){
  clearInterval(tk);
  tk=setInterval(()=>{
-  let r=null;try{r=JSON.parse(window.KinoraNative.dlStatus())}catch{}
+  let r=null;try{const N=window.KinoraNative;let s=N.dlStatusApp?N.dlStatusApp():'';if(!s||/"state":"none"/.test(s))s=N.dlStatus();r=JSON.parse(s)}catch{}
   if(!r)return;
   if(r.state==='running'){if(r.p!==S.p){S.p=r.p;render()}}
   else if(r.state==='ok'){clearInterval(tk);S.s='ready';S.p=100;render()}
@@ -83,7 +83,7 @@ function act(){
   if(W){S.s='downloading';S.p=0;render();W.download()}
   else{
    /* Android: the file downloads in the background with a notification; when it is done the installer opens by itself */
-   let ok=false;try{ok=!!(window.KinoraNative&&KinoraNative.download&&KinoraNative.download(S.url,'Kinora-'+S.v+'.apk'))}catch{}
+   let ok=false;try{const N=window.KinoraNative;ok=!!(N&&((N.downloadApp&&N.downloadApp(S.url,'Kinora-'+S.v+'.apk'))||(N.download&&N.download(S.url,'Kinora-'+S.v+'.apk'))))}catch{}
    if(ok){S.s='downloading';S.p=0;S.m='';render();track()}
    else{try{if(CAP&&CAP.Plugins&&CAP.Plugins.Browser)CAP.Plugins.Browser.open({url:S.url});else window.open(S.url,'_blank')}catch{window.open(S.url,'_blank')}}
   }
@@ -92,7 +92,7 @@ function act(){
   /* Android asks once for "install unknown apps": say so before the installer fails silently */
   let can=true;try{can=KinoraNative.canInstall?!!KinoraNative.canInstall():true}catch{}
   if(!can){S.m='Allow Kinora to install updates in the settings screen that just opened, then come back and tap Install.';render();try{KinoraNative.allowInstall()}catch{}return}
-  let ok=false;try{ok=!!KinoraNative.installUpdate()}catch{}if(!ok)check();
+  let ok=false;try{ok=!!((KinoraNative.installApp&&KinoraNative.installApp())||KinoraNative.installUpdate())}catch{}if(!ok)check();
  }
  else check();
 }

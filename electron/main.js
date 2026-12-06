@@ -245,6 +245,30 @@ ipcMain.handle('upd:check', async () => { if (!autoUpdater || !app.isPackaged) r
 ipcMain.handle('upd:download', async () => { try { await autoUpdater.downloadUpdate(); } catch {} });
 ipcMain.on('upd:install', () => { if (autoUpdater) autoUpdater.quitAndInstall(true, true); }); // silent install, then Kinora starts again by itself
 
-app.whenReady().then(createWindow);
+// After an update, the downloaded installer is not needed any more: the ones that are not newer than this version are deleted a few seconds after start
+// (electron-updater keeps them in %LOCALAPPDATA%\<app>-updater\pending). Only Kinora's own folder is touched.
+function cleanUpdaterCache() {
+  try {
+    const base = process.env.LOCALAPPDATA;
+    if (!base) return;
+    const cur = app.getVersion();
+    const cmp = (a, b) => {
+      const x = String(a).split(/[^0-9]+/).filter(Boolean).map(Number), y = String(b).split(/[^0-9]+/).filter(Boolean).map(Number);
+      for (let i = 0; i < Math.max(x.length, y.length); i++) { const p = x[i] || 0, q = y[i] || 0; if (p !== q) return p < q ? -1 : 1; }
+      return 0;
+    };
+    const mine = [app.getName(), 'kinora'].map((s) => String(s).toLowerCase());
+    for (const d of fsx.readdirSync(base)) {
+      if (!/-updater$/i.test(d) || !mine.some((n) => d.toLowerCase().startsWith(n))) continue;
+      const pend = path.join(base, d, 'pending');
+      if (!fsx.existsSync(pend)) continue;
+      for (const f of fsx.readdirSync(pend)) {
+        const m = /(\d+\.\d+\.\d+)/.exec(f);
+        if (/\.(exe|blockmap|7z)$/i.test(f) && m && cmp(cur, m[1]) >= 0) { try { fsx.rmSync(path.join(pend, f), { force: true }); } catch {} }
+      }
+    }
+  } catch {}
+}
+app.whenReady().then(() => { createWindow(); setTimeout(cleanUpdaterCache, 8000); });
 app.on('second-instance', (_e, argv) => { const u = authUrl(argv); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } if (u) sendAuth(u); });
 app.on('window-all-closed', () => app.quit());
