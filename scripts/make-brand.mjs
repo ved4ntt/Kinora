@@ -1,49 +1,79 @@
-// Draws Kinora's launcher icon and splash images from the K mark. Run before `capacitor-assets generate`.
-//   npm i --no-save sharp && node scripts/make-brand.mjs
+// Builds every Kinora logo asset from YOUR original logo image (assets/kinora-source.png): launcher icons, splash, Windows icon, website icons and the
+// transparent logo the app shows in its header, loader and splash.   Run:  npm i --no-save sharp && node scripts/make-brand.mjs
+//
+// What it does to the image (the design is not changed):
+//   1. finds the mark on the black background and crops it with a little space around it
+//   2. lifts the dark greys a little (gamma 0.78, gain 1.12) so the ribbon stays readable on dark screens and at small sizes
+//   3. icon version: the mark centred on black. App version: the same mark on a TRANSPARENT background (white with the picture's brightness as
+//      opacity), so it sits cleanly on both the Default and the AMOLED theme.
 import sharp from 'sharp';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, existsSync } from 'node:fs';
 
-const PATHS = [
-  'M520 272Q538 268 538 292V948Q538 968 516 958L362 862Q340 846 340 820V432Q340 396 366 376Z',
-  'M548 642L738 406Q752 392 782 392H914Q936 394 924 412L692 660Q672 686 640 676Q586 662 548 642Z',
-  'M548 690Q650 688 722 726Q790 764 872 884L932 944Q942 958 920 962H772Q724 956 694 912L588 762Q556 726 548 690Z',
-];
-const BB = { x: 340, y: 268, w: 598, h: 700 };
-
-const DEFS = `<defs>
-  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#182234"/><stop offset=".55" stop-color="#0c1119"/><stop offset="1" stop-color="#05070a"/></linearGradient>
-  <radialGradient id="glow" cx=".3" cy=".18" r=".9"><stop offset="0" stop-color="#7fa4e8" stop-opacity=".22"/><stop offset=".5" stop-color="#7fa4e8" stop-opacity="0"/></radialGradient>
-  <linearGradient id="sheen" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".09"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/></linearGradient>
-  <linearGradient id="kf" gradientUnits="userSpaceOnUse" x1="340" y1="268" x2="938" y2="968"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#e4e1d8"/><stop offset="1" stop-color="#b9b4a8"/></linearGradient>
-  <linearGradient id="kt" gradientUnits="userSpaceOnUse" x1="0" y1="268" x2="0" y2="620"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-  <filter id="sh" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="16"/><feOffset dy="22"/><feComponentTransfer><feFuncA type="linear" slope=".5"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-</defs>`;
-
-// the mark, centred at (cx, cy) with the given height
-function mark(cx, cy, h, { shadow = true } = {}) {
-  const s = h / BB.h;
-  const tx = cx - (BB.x + BB.w / 2) * s, ty = cy - (BB.y + BB.h / 2) * s;
-  const d = PATHS.map((p) => `<path d="${p}"/>`).join('');
-  return `<g transform="translate(${tx} ${ty}) scale(${s})">
-    <g fill="url(#kf)" ${shadow ? 'filter="url(#sh)"' : ''}>${d}</g>
-    <g fill="url(#kt)">${d}</g>
-  </g>`;
+const SRC = process.argv[2] || 'assets/kinora-source.png';
+if (!existsSync(SRC)) {
+  console.error('make-brand: ' + SRC + ' not found. Put your logo image there (the Kinora.png with the folded play mark on black) and run this again.');
+  process.exit(1);
 }
-const svg = (w, h, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${DEFS}${body}</svg>`;
-const bg = (w, h, r = 0) => `<rect width="${w}" height="${h}" rx="${r}" fill="url(#bg)"/><rect width="${w}" height="${h}" rx="${r}" fill="url(#glow)"/><rect width="${w}" height="${h}" rx="${r}" fill="url(#sheen)"/>`;
 
-const out = async (name, markup) => { await sharp(Buffer.from(markup)).png().toFile(name); console.log('wrote', name); };
+// ---------------------------------------------------------------- 1. crop the mark
+const { data, info } = await sharp(SRC).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+const W = info.width, H = info.height, C = info.channels; // C = 3
+let x0 = W, y0 = H, x1 = 0, y1 = 0;
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  const i = (y * W + x) * C;
+  if ((data[i] + data[i + 1] + data[i + 2]) / 3 > 10) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+}
+const bw = x1 - x0 + 1, bh = y1 - y0 + 1, pad = Math.round(0.05 * Math.max(bw, bh));
+const S = Math.max(bw, bh) + 2 * pad;           // square canvas around the mark
+const ox = Math.round((S - bw) / 2), oy = Math.round((S - bh) / 2);
+
+// ---------------------------------------------------------------- 2. lifted brightness (0-255) on the square canvas
+const lum = new Float32Array(S * S);
+for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+  const i = ((y + y0) * W + (x + x0)) * C;
+  const v = ((data[i] + data[i + 1] + data[i + 2]) / 3) / 255;
+  lum[(y + oy) * S + (x + ox)] = Math.min(1, Math.pow(v, 0.78) * 1.12) * 255;
+}
+// icon source: lifted grey on black
+const icon = Buffer.alloc(S * S * 3);
+for (let k = 0; k < S * S; k++) { const v = Math.round(lum[k]); icon[k * 3] = v; icon[k * 3 + 1] = v; icon[k * 3 + 2] = v; }
+// app logo: white, opacity = brightness
+const logo = Buffer.alloc(S * S * 4);
+for (let k = 0; k < S * S; k++) { logo[k * 4] = 255; logo[k * 4 + 1] = 255; logo[k * 4 + 2] = 255; logo[k * 4 + 3] = Math.min(255, Math.round(lum[k] * 1.18)); }
+
+const iconImg = () => sharp(icon, { raw: { width: S, height: S, channels: 3 } });
+const logoImg = () => sharp(logo, { raw: { width: S, height: S, channels: 4 } });
+const png = { compressionLevel: 9 };
+const wrote = (n) => console.log('wrote', n);
 
 mkdirSync('assets', { recursive: true });
 mkdirSync('build', { recursive: true });
+mkdirSync('www', { recursive: true });
 
-// adaptive icon layers (the visible area is the middle two thirds, so the mark stays inside it)
-await out('assets/icon-background.png', svg(1024, 1024, bg(1024, 1024)));
-await out('assets/icon-foreground.png', svg(1024, 1024, mark(512, 520, 470)));
-// full icon (legacy launchers, Windows, store listings)
-await out('assets/icon-only.png', svg(1024, 1024, bg(1024, 1024, 232) + mark(512, 520, 560)));
-await out('build/icon.png', svg(1024, 1024, bg(1024, 1024, 232) + mark(512, 520, 560)));
-// splash: same dark colour as the app, mark in the middle
-const splash = svg(2732, 2732, `<rect width="2732" height="2732" fill="#07080b"/><rect width="2732" height="2732" fill="url(#glow)" opacity=".55"/>${mark(1366, 1366, 560)}`);
-await out('assets/splash.png', splash);
-await out('assets/splash-dark.png', splash);
+// a square canvas of `size` with the mark `ratio` of its height in the middle
+const onBlack = async (size, ratio, bg = { r: 0, g: 0, b: 0 }) =>
+  sharp({ create: { width: size, height: size, channels: 3, background: bg } })
+    .composite([{ input: await iconImg().resize(Math.round(size * ratio), Math.round(size * ratio)).png().toBuffer(), gravity: 'centre' }]).png(png).toBuffer();
+const transparent = async (size, ratio, bg) =>
+  sharp({ create: { width: size, height: size, channels: 4, background: bg || { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: await logoImg().resize(Math.round(size * ratio), Math.round(size * ratio)).png().toBuffer(), gravity: 'centre' }]).png(png).toBuffer();
+const save = async (name, buf) => { await sharp(buf).toFile(name); wrote(name); };
+
+// ---------------------------------------------------------------- launcher + store + Windows
+await save('assets/icon-only.png', await onBlack(1024, 0.74));
+await save('build/icon.png', await onBlack(1024, 0.74));
+// Android adaptive icon: a solid background and the mark on transparent (the visible area is the middle two thirds, so the mark stays inside it)
+await save('assets/icon-background.png', await sharp({ create: { width: 1024, height: 1024, channels: 3, background: { r: 0, g: 0, b: 0 } } }).png(png).toBuffer());
+await save('assets/icon-foreground.png', await transparent(1024, 0.58));
+// splash (same dark colour as the app)
+const splash = await transparent(2732, 0.28, { r: 7, g: 8, b: 11, alpha: 1 });
+await save('assets/splash.png', splash);
+await save('assets/splash-dark.png', splash);
+
+// ---------------------------------------------------------------- website + app
+await save('www/icon-512.png', await onBlack(512, 0.74));
+await save('www/icon-192.png', await onBlack(192, 0.76));
+await save('www/apple-touch-icon.png', await onBlack(180, 0.76));
+await save('www/logo.png', await logoImg().resize(256, 256).png(png).toBuffer());      // header, loader, splash
+await save('www/favicon.png', await logoImg().resize(64, 64).png(png).toBuffer());      // browser tab
+console.log('make-brand: done. Commit www/*.png, assets/*.png and build/icon.png.');

@@ -32,6 +32,12 @@
 @keyframes splg{to{opacity:1}}
 @keyframes splsw{to{transform:translateX(300%)}}
 @keyframes splt{from{opacity:0;transform:translateY(8px)}to{opacity:.8;transform:none}}
+/* the logo: rises out of a blur, then one soft light sweeps across it (the sweep is masked by the logo itself) */
+#spl .mk{position:relative;display:block;width:min(34vw,150px);aspect-ratio:1;animation:mkin 1s .05s cubic-bezier(.2,.8,.2,1) both}
+#spl .mk img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 16px 30px rgba(0,0,0,.55));-webkit-user-drag:none}
+#spl .mk .sw{position:absolute;inset:0;-webkit-mask:url(logo.png) center/contain no-repeat;mask:url(logo.png) center/contain no-repeat;background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.9) 50%,transparent 62%) -160% 0/250% 100% no-repeat;animation:mksw 1.1s .9s ease-in-out forwards}
+@keyframes mkin{from{opacity:0;transform:translateY(10px) scale(.86);filter:blur(12px)}to{opacity:1;transform:none;filter:blur(0)}}
+@keyframes mksw{to{background-position:260% 0}}
 @media(prefers-reduced-motion:reduce){#spl *{animation-duration:.01s!important;animation-delay:0s!important}}
 </style>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -39,9 +45,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <script>try{var c=JSON.parse(localStorage.getItem('cfg')||'{}');document.documentElement.setAttribute('data-theme',c.theme==='amoled'?'amoled':'default');var m=document.querySelector('meta[name=theme-color]');if(m)m.content=c.theme==='amoled'?'#000000':'#151a24'}catch(e){}</script>
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Kinora</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='330 255 620 720'%3E%3Cg fill='%23eceae4'%3E%3Cpath d='M520 272Q538 268 538 292V948Q538 968 516 958L362 862Q340 846 340 820V432Q340 396 366 376Z'/%3E%3Cpath d='M548 642L738 406Q752 392 782 392H914Q936 394 924 412L692 660Q672 686 640 676Q586 662 548 642Z'/%3E%3Cpath d='M548 690Q650 688 722 726Q790 764 872 884L932 944Q942 958 920 962H772Q724 956 694 912L588 762Q556 726 548 690Z'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="favicon.png">
 <link rel="preconnect" href="https://v3-cinemeta.strem.io">
 <link rel="preconnect" href="https://images.metahub.im">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -72,7 +78,7 @@ svg{width:20px;height:20px;flex:none}
 .ind{position:absolute;top:5px;bottom:5px;left:0;width:0;border-radius:99px;background:rgba(255,255,255,.17);box-shadow:inset 0 1px 0 rgba(255,255,255,.2);transition:transform .5s cubic-bezier(.3,1.25,.4,1),width .5s var(--e),opacity .3s;opacity:0;pointer-events:none}
 .grp>a,.grp>button,#sf{position:relative;z-index:1}
 .logo{display:flex;align-items:center;gap:10px;padding:0 14px 0 10px;font:200 13px Unbounded,sans-serif;letter-spacing:.4em}
-.lm{width:19px;height:22px}
+.lm{width:23px;height:23px;object-fit:contain}
 .grp>a[data-r]{display:flex;align-items:center;padding:10px 12px;border-radius:99px;color:var(--mu);transition:color .3s}
 .grp>a[data-r]:hover,.grp>a.on{color:#fff}
 .grp b{max-width:0;overflow:hidden;opacity:0;white-space:nowrap;font-weight:500;transition:max-width .45s var(--e),opacity .3s,margin .45s var(--e)}
@@ -503,7 +509,7 @@ body.reduce *{animation-duration:.01ms!important;animation-iteration-count:1!imp
 <script src="capacitor.js"></script>
 </head>
 <body>
-<div id="spl" aria-hidden="true"><div class="sg"><i class="gl"></i><svg viewBox="330 255 620 720"><defs><linearGradient id="ksf" gradientUnits="userSpaceOnUse" x1="340" y1="268" x2="938" y2="968"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#e4e1d8"/><stop offset="1" stop-color="#b9b4a8"/></linearGradient><linearGradient id="ksw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><clipPath id="kscl"><path d="M520 272Q538 268 538 292V948Q538 968 516 958L362 862Q340 846 340 820V432Q340 396 366 376Z"/><path d="M548 642L738 406Q752 392 782 392H914Q936 394 924 412L692 660Q672 686 640 676Q586 662 548 642Z"/><path d="M548 690Q650 688 722 726Q790 764 872 884L932 944Q942 958 920 962H772Q724 956 694 912L588 762Q556 726 548 690Z"/></clipPath></defs><g fill="url(#ksf)"><path class="a a1" d="M520 272Q538 268 538 292V948Q538 968 516 958L362 862Q340 846 340 820V432Q340 396 366 376Z"/><path class="a a2" d="M548 642L738 406Q752 392 782 392H914Q936 394 924 412L692 660Q672 686 640 676Q586 662 548 642Z"/><path class="a a3" d="M548 690Q650 688 722 726Q790 764 872 884L932 944Q942 958 920 962H772Q724 956 694 912L588 762Q556 726 548 690Z"/></g><g clip-path="url(#kscl)"><rect class="sw" x="330" y="255" width="240" height="720" fill="url(#ksw)"/></g></svg><b>KINORA</b></div></div>
+<div id="spl" aria-hidden="true"><div class="sg"><i class="gl"></i><span class="mk"><img src="logo.png" alt="" draggable="false"><i class="sw"></i></span><b>KINORA</b></div></div>
 <script>(function(){var s=document.getElementById('spl'),t=Date.now();try{if((window.KinoraNative||(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()))&&s){s.remove();s=null}}catch(e){}function out(){if(!s)return;var e=s;s=null;e.classList.add('out');setTimeout(function(){e.remove()},900)}window.__kSplash=function(){setTimeout(out,Math.max(0,1500-(Date.now()-t)))};setTimeout(out,6500)})();</script>
 <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="kg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbfaf6"/><stop offset="1" stop-color="#c9c6be"/></linearGradient></defs></svg>
 <div id="amb"><div></div><div></div></div>
@@ -524,7 +530,9 @@ const app=$('#app'),pop=$('#pop'),pm=$('#pm');
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),3200)}
 const I={home:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',film:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',tv:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M8 2l4 4 4-4"/>',lib:'<path d="M16 6l4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/>',search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',play:'<path d="M7 4l13 8-13 8z" fill="currentColor"/>',pause:'<path d="M8 5v14M16 5v14" stroke-width="2.8"/>',plus:'<path d="M12 5v14M5 12h14"/>',check:'<path d="M5 12l5 5 9-10"/>',back:'<path d="M15 5l-7 7 7 7"/>',src:'<path d="M4 6h16M4 12h16M4 18h16"/>',cc:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3"/>',speed:'<path d="M12 14l4-4"/><path d="M3.3 17a9 9 0 1 1 17.4 0"/>',vol:'<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/>',mute:'<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/>',full:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',rw:'<path d="M11 6l-7 6 7 6zM20 6l-7 6 7 6z"/>',ff:'<path d="M13 6l7 6-7 6zM4 6l7 6-7 6z"/>',next:'<path d="M5 5l10 7-10 7zM19 5v14"/>'};
 const ic=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
-const LOGO='<svg class="lm" viewBox="330 255 620 720" aria-hidden="true"><g fill="url(#kg)"><path d="M520 272Q538 268 538 292V948Q538 968 516 958L362 862Q340 846 340 820V432Q340 396 366 376Z"/><path d="M548 642L738 406Q752 392 782 392H914Q936 394 924 412L692 660Q672 686 640 676Q586 662 548 642Z"/><path d="M548 690Q650 688 722 726Q790 764 872 884L932 944Q942 958 920 962H772Q724 956 694 912L588 762Q556 726 548 690Z"/></g></svg>';
+const LOGO_K='<svg class="lm" viewBox="330 255 620 720" aria-hidden="true"><g fill="url(#kg)"><path d="M520 272Q538 268 538 292V948Q538 968 516 958L362 862Q340 846 340 820V432Q340 396 366 376Z"/><path d="M548 642L738 406Q752 392 782 392H914Q936 394 924 412L692 660Q672 686 640 676Q586 662 548 642Z"/><path d="M548 690Q650 688 722 726Q790 764 872 884L932 944Q942 958 920 962H772Q724 956 694 912L588 762Q556 726 548 690Z"/></g></svg>';
+/* the Kinora mark (www/logo.png, made by scripts/make-brand.mjs from the original logo image); the old K is only the fallback if the image is missing */
+const LOGO='<img class="lm" src="logo.png" alt="" aria-hidden="true" decoding="async" draggable="false" onerror="this.outerHTML=LOGO_K">';
 const LD=`<div class="ldw"><div class="ld">${LOGO}</div></div>`,LDS=LD.replace('ldw','ldw sm');
 
 /* ---------- dock, profile popup, sliding indicators ---------- */
