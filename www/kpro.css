@@ -114,11 +114,32 @@ body.reduce #app{transition:none}
 @media(max-width:520px){#kupdm{place-items:end center;padding:10px}#kupdm .kupdm-c{border-radius:24px}}
 body.perf #kupdm .kupdm-bd{background:rgba(0,0,0,.72)}
 
-/* ---------------------------------------------------------------- one dock everywhere: the rounded pill from the phone, on desktop and tablet too */
-html body #kxm{display:flex!important;width:min(92vw,440px);bottom:calc(16px + env(safe-area-inset-bottom,0px))}
-html body #kdn,html body #kd,html body .kd-m{display:none!important}
-html body.kxm-pad #app>.page:not(.kpp){padding-bottom:max(var(--kp-pad,0px),120px)}
-@media(min-width:761px){html body #kxm{height:62px}html body #kxm .kxm-i{font-size:12px}}
+/* ---------------------------------------------------------------- Windows / desktop: the left rail (Home, Search, Library, Settings); phones and Android keep the pill dock */
+#krail{display:none}
+@media(min-width:761px){
+ html body #krail{position:fixed;z-index:60;left:0;top:0;bottom:0;width:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;pointer-events:none}
+ html body #kdn,html body #kd,html body .kd-m,html body #kxm{display:none!important}
+ html body #app{padding-left:84px}
+ html body:has(#pl) #krail,html body.tv-hide #krail{display:none}
+}
+#krail a{pointer-events:auto;position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:var(--mu);outline:0;transition:background .25s,color .2s,transform .35s var(--kp-spring)}
+#krail a:hover{color:#fff;background:rgba(255,255,255,.08);transform:scale(1.06)}
+#krail a:active{transform:scale(.92)}
+#krail a:focus-visible{box-shadow:0 0 0 2px #fff}
+#krail a.on{color:#fff;background:rgba(255,255,255,.14)}
+#krail svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#krail svg.f{fill:currentColor;stroke:none}
+#krail a::after{content:attr(data-t);position:absolute;left:calc(100% + 10px);top:50%;transform:translate(-4px,-50%);padding:6px 10px;border-radius:8px;background:var(--kp-pop);border:1px solid var(--kp-line);color:#fff;font:600 12px Manrope,system-ui,sans-serif;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s,transform .25s var(--kp-out)}
+#krail a:hover::after{opacity:1;transform:translate(0,-50%)}
+html.tv #krail{display:none!important}
+
+/* ---------------------------------------------------------------- the Kinora logo: loader, header */
+.ld .lm{animation:kmLoad 1.7s ease-in-out infinite!important}
+@keyframes kmLoad{0%,100%{transform:scale(.92);opacity:.62;filter:drop-shadow(0 0 0 rgba(160,200,255,0))}50%{transform:scale(1.05);opacity:1;filter:drop-shadow(0 0 14px rgba(160,200,255,.45))}}
+.logo .lm,.tv-logo .lm{transition:transform .5s var(--kp-spring)}
+.logo:hover .lm,.tv-logo:hover .lm{transform:rotate(-6deg) scale(1.12)}
+body.reduce .ld .lm{animation:none!important}
+@media(prefers-reduced-motion:reduce){.ld .lm{animation:none!important}}
 
 /* ---------------------------------------------------------------- badge packs (kbadges.js) */
 .kbg-row{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 2px}

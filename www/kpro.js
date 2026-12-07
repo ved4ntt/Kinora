@@ -101,6 +101,26 @@ function softRoute(){
 }
 softRoute();
 
+/* ---------------------------------------------------------------- desktop rail: Home, Search, Library, Settings (Windows and any wide screen; phones keep the pill dock) */
+function buildRail(){
+ if(D.getElementById('krail')||!D.body)return;
+ const n=D.createElement('nav');n.id='krail';n.setAttribute('aria-label','Main');
+ const home='<svg class="f" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.1 3 10.6V20a1 1 0 0 0 1 1h5.2v-6.2h5.6V21H20a1 1 0 0 0 1-1v-9.4z"/></svg>';
+ const lib='<svg class="f" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="4.4" rx="2"/><rect x="3.5" y="9.8" width="17" height="4.6" rx="2.2"/><rect x="2.8" y="16.2" width="18.4" height="4.6" rx="2.3"/></svg>';
+ const search='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.8"/><path d="M20 20l-4-4"/></svg>';
+ let gear='';try{gear=ic('gear')}catch{gear=''}
+ const items=[['home','#/','Home',home],['explore','#/explore','Search',search],['lib','#/library','Library',lib],['set','#/settings','Settings',gear]];
+ n.innerHTML=items.map(([k,h,t,s])=>'<a href="'+h+'" data-k="'+k+'" data-t="'+t+'" aria-label="'+t+'">'+s+'</a>').join('');
+ D.body.append(n);
+ const sync=()=>{
+  const h=location.hash||'#/';
+  const k=/^#\/?$|^#\/streaming|^#\/title/.test(h)?'home':/^#\/(explore|discover|anime|live|search)/.test(h)?'explore':/^#\/library/.test(h)?'lib':/^#\/(settings|profile)/.test(h)?'set':'';
+  n.querySelectorAll('a').forEach(a=>a.classList.toggle('on',a.dataset.k===k));
+ };
+ addEventListener('hashchange',sync);sync();
+}
+buildRail();
+
 /* every new page plays its entrance once */
 {
  const app=D.getElementById('app');

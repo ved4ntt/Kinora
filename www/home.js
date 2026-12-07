@@ -63,6 +63,26 @@ V.home=async function(){
  app.innerHTML='<div class="kh"><section class="kh-hero" id="kh-hero"><div class="kh-sk"></div></section>'+(window.KSvcRow?KSvcRow():'')+cont()+
   cs.map((x,i)=>'<section class="kh-row" id="khr'+i+'"><h2>'+h((x.c.name||x.c.id)+' '+typeLabel(x.c.type).toLowerCase())+'<a class="kh-all" href="#/discover/'+x.c.type+'/'+Math.max(0,cats().filter(y=>y.c.type===x.c.type).findIndex(y=>y.c.id===x.c.id&&y.a===x.a))+'">See all</a></h2><div class="kh-sc">'+'<i class="kh-ph"></i>'.repeat(9)+'</div></section>').join('')+'</div>';
  P.forEach((p,i)=>p.then(m=>{const s=Q1('#khr'+i+' .kh-sc');if(!s)return;const t=m.slice(0,30).map(tile).join('');t?s.innerHTML=t:s.parentNode.remove()}));
+ /* streaming rows: a poster row per service and type from the Streaming Catalogs add-on (Netflix, Prime Video, Disney+ ...), filled in as they scroll into view */
+ try{
+  const sr=window.KSvcCatRows?KSvcCatRows():[],wrap=Q1('.kh');
+  if(sr.length&&wrap){
+   sr.forEach((x,i)=>{
+    const sec=document.createElement('section');sec.className='kh-row ksvr';sec.id='ksr'+i;
+    sec.innerHTML='<h2>'+h(x.name+' '+(x.c.type==='series'?'series':'movies'))+'<a class="kh-all" href="#/streaming/'+x.key+'">See all</a></h2><div class="kh-sc">'+'<i class="kh-ph"></i>'.repeat(9)+'</div>';
+    wrap.appendChild(sec);
+   });
+   const io=new IntersectionObserver(es=>es.forEach(e=>{
+    if(!e.isIntersecting)return;io.unobserve(e.target);
+    const x=sr[+e.target.id.slice(3)];if(!x)return;
+    call(x.a,'catalog',x.c.type,x.c.id).then(r=>{
+     const s=e.target.querySelector('.kh-sc'),t=(r.metas||[]).slice(0,30).map(m=>{m.type=m.type||x.c.type;return tile(m)}).join('');
+     if(!s)return;if(t)s.innerHTML=t;else e.target.remove();
+    }).catch(()=>e.target.remove());
+   }),{rootMargin:'700px'});
+   wrap.querySelectorAll('.ksvr').forEach(s=>io.observe(s));
+  }
+ }catch{}
  const [a=[],b=[]]=await Promise.all([P[0],P[1]]);
  const pool=[],A1=a.filter(m=>m.background).slice(0,24),B1=b.filter(m=>m.background).slice(0,24);
  for(let k=0;k<24;k++){if(A1[k])pool.push(A1[k]);if(B1[k])pool.push(B1[k])}

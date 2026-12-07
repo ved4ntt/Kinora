@@ -208,6 +208,10 @@ const SV=[
 const isSvcAddon=a=>/cyberflix|netflix-catalog|streaming-catalog/i.test((a.url||'')+' '+((a.manifest&&a.manifest.id)||''))||/streaming catalogs|cyberflix/i.test((a.manifest&&a.manifest.name)||'');
 const svcMatch=(a,c)=>{if(!isSvcAddon(a))return null;const t=(c.name||'')+' '+(c.id||'');const s=SV.find(x=>x[2].test(t));return s?s[0]:null};
 window.KSvcOf=x=>svcMatch(x.a,x.c);
+/* one poster row per streaming service and type (Netflix movies, Netflix series, Prime Video movies ...) from the Streaming Catalogs add-on; Home shows them under the tiles */
+window.KSvcCatRows=()=>{const out=[];try{SV.forEach(s=>svcCats(s[0]).forEach(x=>out.push({key:s[0],name:s[1],a:x.a,c:x.c})))}catch{}return out.slice(0,24)};
+/* the pack with the streaming services can finish loading after Home has drawn: refresh the tile row when it does */
+addEventListener('kstreampack',()=>{try{const hm=document.querySelector('.kh');if(!hm||!window.KSvcRow)return;const html=KSvcRow();if(!html)return;const t=document.createElement('div');t.innerHTML=html;const n=t.firstElementChild,old=hm.querySelector('.ksv-w');if(old)old.replaceWith(n);else{const hero=hm.querySelector('.kh-hero');if(hero)hero.after(n)}}catch{}});
 const svcCats=key=>{const out=[];(window.addons||[]).forEach(a=>{if(a.off)return;((a.manifest&&a.manifest.catalogs)||[]).forEach(c0=>{
  const c=Object.assign({},c0,{name:c0.name||c0.id,type:c0.type==='tv'?'series':c0.type});
  if(!/^(movie|series)$/.test(c.type))return;if(svcMatch(a,c)!==key)return;
@@ -216,7 +220,7 @@ const svcCats=key=>{const out=[];(window.addons||[]).forEach(a=>{if(a.off)return
 const svcLogo=s=>s[5]?'<img class="ksv-l" alt="'+esc(s[1])+'" src="https://cdn.simpleicons.org/'+s[5]+'/'+(s[6]==='#fff'?'ffffff':'06210f')+'" loading="lazy">':'<span class="ksv-t" style="--tx:'+s[6]+'">'+esc(s[1])+'</span>';
 D.addEventListener('error',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('ksv-l')){const s=SV.find(x=>x[1]===t.alt);const sp=D.createElement('span');sp.className='ksv-t';sp.style.setProperty('--tx',s?s[6]:'#fff');sp.textContent=t.alt;t.replaceWith(sp)}},true);
 window.KSvcRow=()=>{
- let list;try{list=SV.filter(s=>svcCats(s[0]).length)}catch{list=[]}
+ let list;try{const pk=window.KBadges&&KBadges.streamNames?KBadges.streamNames():[];list=SV.filter(s=>svcCats(s[0]).length||pk.some(n=>s[2].test(n)))}catch{list=[]}
  if(!list.length)return '';
  return '<div class="ksv-w"><h2>Streaming services</h2><div class="ksv-r">'+list.map(s=>'<a class="ksv" href="#/streaming/'+s[0]+'" style="--c1:'+s[3]+';--c2:'+s[4]+'" aria-label="'+esc(s[1])+'">'+svcLogo(s)+'</a>').join('')+'</div></div>';
 };
