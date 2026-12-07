@@ -97,13 +97,17 @@ function attach(v,be,s,t0,ctx,opt){
  def('readyState',()=>st.s===3?4:st.s===2?2:1);
  def('buffered',()=>({length:st.b>0?1:0,start:()=>0,end:()=>st.b/1000}));
  def('volume',()=>st.vol,x=>{st.vol=Math.min(1,Math.max(0,+x));try{be.volume(st.muted?0:st.vol)}catch{}fire(v,'volumechange')});
- def('muted',()=>st.muted,x=>{st.muted=!!x;try{be.volume(st.muted?0:st.vol)}catch{}fire(v,'volumechange')});
+ def('muted',()=>st.muted,x=>{st.muted=!!x;if(be.mute)try{be.mute(st.muted)}catch{}else try{be.volume(st.muted?0:st.vol)}catch{}fire(v,'volumechange')});
  def('playbackRate',()=>st.rate,x=>{st.rate=+x||1;try{be.rate(st.rate)}catch{}});
  def('error',()=>st.err?{code:/decod|format|codec|unsupported|MediaCodec|not supported|unrecognized/i.test(st.e)?3:4,message:(be.label||be.name)+': '+st.e}:null);
  def('textTracks',()=>st.t.map((x,i)=>({label:x.n,get mode(){return x.on?'showing':'hidden'},set mode(m){if(m==='showing'){try{be.text(i)}catch{}x.on=true}else if(x.on){try{be.text(-1)}catch{}x.on=false}}})));
  v.kAudio=()=>st.a.map(x=>({n:x.n,on:x.on}));
  v.kAudioSet=i=>{try{be.audio(i)}catch{}st.a.forEach((x,k)=>x.on=k===i)};
  v.kStat=()=>st.raw||null;
+ v.kCues=()=>st.cues||[];
+ v.kFit=f=>{try{be.fit&&be.fit(f)}catch{}};
+ v.kLoop=b=>{try{be.loop&&be.loop(!!b)}catch{}};
+ v.kSubStyle=o=>{try{be.substyle&&be.substyle(o)}catch{}};
  v.kBackend=be.name;
  v.play=()=>{try{be.play()}catch{}st.pw=true;return Promise.resolve()};
  v.pause=()=>{try{be.pause()}catch{}st.pw=false};
@@ -112,19 +116,26 @@ function attach(v,be,s,t0,ctx,opt){
  const start=Math.round(1000*(t0||(prog.t>30&&prog.d&&prog.t<prog.d-60?prog.t:0)));
  const hd=(s.behaviorHints&&s.behaviorHints.proxyHeaders&&s.behaviorHints.proxyHeaders.request)||s.headers||{};
  const kind=detect(s);
- let opened;
- try{opened=be.open({url:s.url,headers:hd,start,rate:cfg().speed||1,mime:kind.mime||'',volume:1})}
- catch(e){st.err=true;st.e=String(e);setTimeout(()=>fire(v,'error'),0);return{stop(){}}}
- if(opened&&opened.catch)opened.catch(e=>fail((e&&e.message)||e));
- fire(v,'loadstart');
- try{if(window.KRuntimeOf&&ctx)KRuntimeOf(ctx).then(r=>{if(r&&current===h){st.rt=r;fire(v,'durationchange')}}).catch(()=>{})}catch{}
  const h={be,st,v,tmr:0};
+ current=h;
+ fire(v,'loadstart');
+ const openEngine=mime=>{
+  if(current!==h)return;
+  let opened;
+  try{opened=be.open({url:s.url,headers:hd,start,rate:cfg().speed||1,mime:mime||'',volume:1})}
+  catch(e){fail(e);return}
+  if(opened&&opened.catch)opened.catch(e=>fail((e&&e.message)||e));
+ };
+ if(!kind.sure&&window.KProbe&&KProbe.on&&KProbe.on()){
+  Promise.race([sniff(s),new Promise(r=>setTimeout(()=>r(kind),2200))]).then(sn=>openEngine((sn&&sn.mime)||kind.mime||'')).catch(()=>openEngine(kind.mime||''));
+ }else openEngine(kind.mime||'');
+ try{if(window.KRuntimeOf&&ctx)KRuntimeOf(ctx).then(r=>{if(r&&current===h){st.rt=r;fire(v,'durationchange')}}).catch(()=>{})}catch{}
  h.tmr=setInterval(()=>{
   if(current!==h)return;
   let j;try{j=be.state()}catch{return}
   if(!j)return;
   const was={s:st.s,pw:st.pw,play:st.play};st.raw=j;
-  st.s=j.s;st.d=j.d>0?j.d:0;st.b=j.b||0;st.ns=!!j.ns;st.a=j.a||st.a;st.t=(j.t||[]).map(x=>({...x,on:!!x.on}));
+  st.s=j.s;st.d=j.d>0?j.d:0;st.b=j.b||0;st.ns=!!j.ns;st.a=j.a||st.a;st.t=(j.t||[]).map(x=>({...x,on:!!x.on}));st.cues=Array.isArray(j.cues)?j.cues:[];
   st.pw=!!j.pw;
   if(j.p!=null&&!(v._seekHold>Date.now()))st.p=j.p;
   if(j.e&&!st.err){fail(j.e);return}
@@ -136,8 +147,7 @@ function attach(v,be,s,t0,ctx,opt){
   else if(st.s===2&&was.s!==2&&st.meta)fire(v,'waiting');
   fire(v,'timeupdate');fire(v,'progress');
   if(st.s===4&&!st.ended){st.ended=true;fire(v,'ended')}
- },250);
- current=h;
+ },120);
  return h;
 }
 function detach(){

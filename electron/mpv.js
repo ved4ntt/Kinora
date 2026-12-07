@@ -77,21 +77,23 @@ class Mpv {
   }
   async spawnAndConnect() {
     if (!this.found) { this.err = 'mpv.exe was not found'; return false; }
-    for (const vo of [this.vo, 'gpu']) {
-      const ok = await this.tryStart(vo);
+    for (const [vo, d3d] of [[this.vo, true], ['gpu', true], ['gpu', false]]) {
+      const ok = await this.tryStart(vo, d3d);
       if (ok) { this.vo = vo; return true; }
       this.killProc();
     }
     return false;
   }
-  async tryStart(vo) {
+  async tryStart(vo, d3d = true) {
     const wid = this.hwnd(); if (!wid) { this.err = 'video window missing'; return false; }
     const pipe = '\\\\.\\pipe\\kinora-mpv-' + process.pid + '-' + crypto.randomBytes(3).toString('hex');
     const args = ['--config=no', '--load-scripts=no', '--idle=yes', '--force-window=yes', '--no-terminal', '--no-osc', '--osd-level=0', '--input-default-bindings=no', '--input-vo-keyboard=no',
       '--cursor-autohide=no', '--keep-open=yes', '--ytdl=no', '--save-position-on-quit=no', '--sid=no', '--sub-auto=no', '--audio-display=no',
-      '--wid=' + wid, '--input-ipc-server=' + pipe, '--vo=' + vo, '--hwdec=auto-safe',
+      '--wid=' + wid, '--input-ipc-server=' + pipe, '--vo=' + vo, ...(d3d ? ['--gpu-context=d3d11'] : []),
+      '--hwdec=auto-safe', '--vd-lavc-dr=yes', '--hr-seek=yes', '--hr-seek-framedrop=yes', '--framedrop=vo',
+      '--sub-font=Manrope', '--sub-ass-force-margins=yes',
       // network and buffering: reconnect on a dropped connection, bounded cache, old data behind the playhead is dropped
-      '--network-timeout=20', '--stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_delay_max=5,multiple_requests=1', '--cache=yes', '--demuxer-max-bytes=300MiB', '--demuxer-max-back-bytes=96MiB', '--demuxer-readahead-secs=120'];
+      '--network-timeout=20', '--stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_delay_max=5,multiple_requests=1', '--cache=yes', '--cache-secs=30', '--demuxer-seekable-cache=yes', '--demuxer-max-bytes=300MiB', '--demuxer-max-back-bytes=96MiB', '--demuxer-readahead-secs=120'];
     this.stderr = '';
     let exited = false;
     const p = spawn(this.found.exe, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
@@ -137,13 +139,13 @@ class Mpv {
   }
   set(name, value) { return this.cmd(['set_property', name, value]); }
   async setup() {
-    const OBS = ['time-pos', 'duration', 'pause', 'paused-for-cache', 'core-idle', 'idle-active', 'demuxer-cache-time', 'eof-reached', 'seekable', 'track-list', 'video-params', 'audio-params', 'video-format', 'audio-codec-name', 'hwdec-current', 'volume', 'speed'];
+    const OBS = ['time-pos', 'duration', 'pause', 'paused-for-cache', 'core-idle', 'idle-active', 'demuxer-cache-time', 'eof-reached', 'seekable', 'track-list', 'video-params', 'audio-params', 'video-format', 'audio-codec-name', 'hwdec-current', 'volume', 'mute', 'speed'];
     let n = 1; for (const p of OBS) await this.cmd(['observe_property', n++, p]);
     await this.cmd(['request_log_messages', 'warn']);
     // useful when they exist, harmless when this mpv build does not know them
     await this.set('target-colorspace-hint', 'yes');
     await this.set('hdr-compute-peak', 'yes');
-    clearInterval(this.tick); this.tick = setInterval(() => this.emit(false), 250);
+    clearInterval(this.tick); this.tick = setInterval(() => this.emit(false), 100);
   }
   onMsg(m) {
     if (m.request_id != null && this.wait.has(m.request_id)) { const w = this.wait.get(m.request_id); this.wait.delete(m.request_id); w(m); return; }
@@ -232,6 +234,21 @@ class Mpv {
       case 'seek': return this.cmd(['seek', +v || 0, 'absolute']);
       case 'rate': return this.set('speed', +v > 0 ? +v : 1);
       case 'volume': return this.set('volume', Math.round(Math.max(0, Math.min(1.3, +v)) * 100));
+      case 'mute': return this.set('mute', !!v);
+      case 'loop': return this.set('loop-file', v ? 'inf' : 'no');
+      case 'fit':
+        if (v === 'cover') return Promise.all([this.set('keepaspect', true), this.set('panscan', 1)]);
+        if (v === 'fill') return Promise.all([this.set('keepaspect', false), this.set('panscan', 0)]);
+        return Promise.all([this.set('keepaspect', true), this.set('panscan', 0)]);
+      case 'substyle': {
+        if (!v || typeof v !== 'object') return null;
+        const cmds = [];
+        if (v.dl != null) cmds.push(this.set('sub-delay', +v.dl || 0));
+        if (v.pos != null) cmds.push(this.set('sub-pos', Math.max(20, Math.min(100, Math.round(+v.pos || 95)))));
+        if (v.sz != null) cmds.push(this.set('sub-scale', Math.max(0.4, Math.min(2.5, (+v.sz || 100) / 100))));
+        if (v.bold != null) cmds.push(this.set('sub-bold', !!v.bold));
+        return Promise.all(cmds);
+      }
       case 'audio': return this.aids[v] != null ? this.set('aid', this.aids[v]) : null;
       case 'text': return v < 0 || this.sids[v] == null ? this.set('sid', 'no') : this.set('sid', this.sids[v]);
       default: return null;

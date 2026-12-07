@@ -25,13 +25,17 @@ const be={
  open(o){
   latest=IDLE;
   return M.load({url:o.url,headers:o.headers||{},start:Math.max(0,(o.start||0)/1000),rate:o.rate||1,volume:o.volume==null?1:o.volume,lang:(()=>{try{return(LS.get('kpick',{})||{}).lang||''}catch{return''}})()})
-   .then(r=>{if(!r||!r.ok){bad=true;throw new Error('engine not supported here: '+((r&&r.error)||'mpv could not start'))}});
+   .then(r=>{if(!r||!r.ok){const msg=String((r&&r.error)||'mpv could not start');if(/not found|stopped unexpectedly|video window missing|engine is off/i.test(msg))bad=true;throw new Error('engine not supported here: '+msg)}});
  },
  play:()=>M.cmd('play'),
  pause:()=>M.cmd('pause'),
  seek:ms=>M.cmd('seek',ms/1000),
  rate:x=>M.cmd('rate',x),
  volume:x=>M.cmd('volume',x),
+ mute:b=>M.cmd('mute',!!b),
+ loop:b=>M.cmd('loop',!!b),
+ fit:f=>M.cmd('fit',f||'contain'),
+ substyle:o=>M.cmd('substyle',o),
  stop:()=>M.stop(),
  audio:i=>M.cmd('audio',i),
  text:i=>M.cmd('text',i),

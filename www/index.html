@@ -577,17 +577,29 @@ const CINEMETA='https://v3-cinemeta.strem.io/manifest.json';
 let addons=LS.get('addons',[]),PICK=null;
 const cache=new Map();
 const slim=m=>({id:m.id,type:m.type,name:m.name,poster:m.poster,background:m.background,logo:m.logo,description:(m.description||'').slice(0,600),imdbRating:m.imdbRating,releaseInfo:m.releaseInfo,year:m.year,genres:m.genres,runtime:m.runtime});
-const getJSON=u=>{
-  if(cache.has(u))return cache.get(u);
+const getJSON=(u,opt)=>{
+  const o=opt||{};
+  if(o.fresh)cache.delete(u);
+  if(!o.fresh&&cache.has(u))return cache.get(u);
   const isC=/\/catalog\//.test(u),k='c:'+u,hit=isC?LS.get(k,null):null,age=hit?Date.now()-hit.t:1e12;
-  const net=()=>fetch(u).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()}).then(j=>{if(isC&&j.metas){try{LS.set(k,{t:Date.now(),j:{metas:j.metas.map(slim)}})}catch{Object.keys(localStorage).filter(x=>x.startsWith('c:')).forEach(x=>localStorage.removeItem(x))}}return j});
+  const net=async()=>{
+    let ac,tm;
+    try{
+      if(o.timeout&&typeof AbortController!=='undefined'){ac=new AbortController();tm=setTimeout(()=>{try{ac.abort()}catch{}},o.timeout)}
+      const r=await fetch(u,{cache:o.fresh?'no-store':'default',signal:ac?ac.signal:undefined});
+      if(!r.ok)throw Error('HTTP '+r.status);
+      const j=await r.json();
+      if(isC&&j&&j.metas){try{LS.set(k,{t:Date.now(),j:{metas:j.metas.map(slim)}})}catch{Object.keys(localStorage).filter(x=>x.startsWith('c:')).forEach(x=>localStorage.removeItem(x))}}
+      return j;
+    }finally{clearTimeout(tm)}
+  };
   let p;
-  if(hit&&age<864e5){p=Promise.resolve(hit.j);if(age>6e5)net().catch(()=>{})}
-  else p=net().catch(e=>{cache.delete(u);throw e});
+  if(!o.fresh&&hit&&age<864e5){p=Promise.resolve(hit.j);if(age>6e5)net().catch(()=>{})}
+  else p=net().catch(e=>{if(cache.get(u)===p)cache.delete(u);throw e});
   cache.set(u,p);return p;
 };
 const bs=u=>u.replace(/\/manifest\.json.*$/,'').replace(/\/$/,'');
-const call=(a,res,type,id,extra)=>getJSON(`${bs(a.url)}/${res}/${type}/${encodeURIComponent(id)}${extra?'/'+extra:''}.json`);
+const call=(a,res,type,id,extra,opt)=>getJSON(`${bs(a.url)}/${res}/${type}/${encodeURIComponent(id)}${extra?'/'+extra:''}.json`,opt);
 const has=(a,res,type,id)=>!a.off&&(a.manifest.resources||[]).some(r=>{
   if((r.name||r)!==res)return false;
   const t=r.types||a.manifest.types||[],p=r.idPrefixes||a.manifest.idPrefixes;

@@ -86,7 +86,8 @@ function qual(d){
   h+='<div class="kq-now"><i>'+IC.play+'</i><div><small>Playing from</small><b>'+esc(d.now.prov||'')+'</b></div></div>'+(chips.length?'<div class="kq-chips">'+chips.map(c=>'<b>'+esc(c)+'</b>').join('')+'</div>':'');
  }
  const spdTxt=d.netMbps>0?(Math.round(d.netMbps*10)/10)+' Mbps':'Measuring\u2026';
- h+='<div class="kq-net"><span>Your speed: <b>'+esc(spdTxt)+'</b></span><button class="kq-link" data-retest="1" type="button">Re-test</button></div>';
+ h+='<div class="kq-net"><span>Your speed: <b>'+esc(spdTxt)+'</b></span><div style="display:flex;gap:12px;align-items:center">'+(d.hasFailedAddons||d.recoveringAddons&&d.recoveringAddons.length?'<button class="kq-link" data-rfaddons="1" type="button">'+(d.recoveringAddons&&d.recoveringAddons.length?'Refreshing\u2026':'Refresh add-ons')+'</button>':'')+'<button class="kq-link" data-retest="1" type="button">Re-test</button></div></div>';
+ if(d.recoveringAddons&&d.recoveringAddons.length)h+='<p class="kq-empty" style="padding:6px 0"><i class="kq-sp"></i>Refreshing add-ons: '+esc(d.recoveringAddons.slice(0,3).join(', '))+'</p>';
  const Q=d.quals||[];
  h+=sec('Quality');
  h+='<div class="kq-list" role="listbox">'+

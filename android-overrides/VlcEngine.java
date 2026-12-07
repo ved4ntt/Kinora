@@ -34,14 +34,17 @@ public class VlcEngine implements KEngine {
   private void ensure() {
     if (mp != null) return;
     ArrayList<String> o = new ArrayList<>();
-    o.add("--network-caching=1500");
-    o.add("--file-caching=1500");
-    o.add("--live-caching=1500");
+    o.add("--network-caching=2500");
+    o.add("--file-caching=2000");
+    o.add("--live-caching=2000");
     o.add("--avcodec-hw=any");
+    o.add("--drop-late-frames");
+    o.add("--skip-frames");
     o.add("--http-reconnect");
     lib = new LibVLC(act, o);
     mp = new MediaPlayer(lib);
     sv = new SurfaceView(act);
+    sv.setZOrderMediaOverlay(false);
     root.addView(sv, 0, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     mp.getVLCVout().setVideoView(sv);
     mp.getVLCVout().attachViews();
@@ -71,9 +74,10 @@ public class VlcEngine implements KEngine {
     try {
       ensure();
       err = ""; st = 2; pw = true; pos = Math.max(0, startMs); len = 0;
-      sv.setVisibility(View.VISIBLE);
+      act.runOnUiThread(() -> { try { if (sv != null) sv.setVisibility(View.VISIBLE); } catch (Throwable ignored) {} });
       Media m = new Media(lib, Uri.parse(url));
       m.setHWDecoderEnabled(true, false);
+      m.addOption(":http-continuous");
       if (headers != null) {
         for (Map.Entry<String, String> en : headers.entrySet()) {
           String k = en.getKey() == null ? "" : en.getKey().toLowerCase();
@@ -102,7 +106,7 @@ public class VlcEngine implements KEngine {
   @Override
   public void stop() {
     try { if (mp != null) mp.stop(); } catch (Throwable ignored) {}
-    try { if (sv != null) sv.setVisibility(View.GONE); } catch (Throwable ignored) {}
+    act.runOnUiThread(() -> { try { if (sv != null) sv.setVisibility(View.GONE); } catch (Throwable ignored) {} });
     st = 1; pw = false;
   }
 

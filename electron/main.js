@@ -62,7 +62,13 @@ const workArea = () => screen.getDisplayMatching(win.getBounds()).workArea;
 function followVideo() { if (videoShown && videoWin && !videoWin.isDestroyed() && win) { try { videoWin.setBounds(win.getBounds()); } catch {} } }
 function raiseVideo() {
   if (!videoShown || !videoWin || videoWin.isDestroyed() || !win || win.isDestroyed()) return;
-  try { videoWin.setBounds(win.getBounds()); videoWin.setAlwaysOnTop(win.isAlwaysOnTop(), 'screen-saver'); videoWin.showInactive(); win.moveTop(); } catch {}
+  try {
+    videoWin.setBounds(win.getBounds());
+    videoWin.setAlwaysOnTop(isFull, 'screen-saver');
+    videoWin.showInactive();
+    if (isFull) win.setAlwaysOnTop(true, 'screen-saver');
+    win.moveTop();
+  } catch {}
 }
 function showVideo() { videoShown = true; raiseVideo(); }
 function hideVideo() { videoShown = false; try { if (videoWin && !videoWin.isDestroyed()) videoWin.hide(); } catch {} }
@@ -115,7 +121,7 @@ async function createWindow() {
     win.on('minimize', () => { try { videoWin && !videoWin.isDestroyed() && videoWin.hide(); } catch {} });
     win.on('closed', () => { try { videoWin && !videoWin.isDestroyed() && videoWin.destroy(); } catch {} });
   }
-  win.once('ready-to-show', () => { if (MPV_ON) setMax(true); else win.maximize(); win.show(); if (MPV_ON) setTimeout(() => { try { mpvCtl && mpvCtl.warm(); } catch {} }, 2500); });
+  win.once('ready-to-show', () => { restoreBounds = win.getBounds(); if (MPV_ON) setMax(true); else win.maximize(); win.show(); if (MPV_ON) setTimeout(() => { try { mpvCtl && mpvCtl.warm(); } catch {} }, 2500); });
   win.loadURL(`http://127.0.0.1:${port}/index.html`);
   win.webContents.once('did-finish-load', () => { if (pendingAuth) { const u = pendingAuth; pendingAuth = null; setTimeout(() => sendAuth(u), 1200); } });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); return { action: 'deny' }; });

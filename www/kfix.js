@@ -34,10 +34,65 @@ function ensure(url,id,name){
  a.core=1;a.kin=1;
  return a;
 }
-function refresh(a){
- withT(getJSON(a.url),12000).then(m=>{
-  if(m&&m.name&&m.resources){a.manifest=m;try{LS.set('kman:'+a.url,m)}catch{}LS.set('addons',addons)}
- }).catch(()=>{});
+const HEALTH=new Map(),INFLIGHT=new Map();
+const clearAddonCache=a=>{
+ try{
+  if(!a||!a.url||typeof cache==='undefined')return;
+  const base=typeof bs==='function'?bs(a.url):a.url.replace(/\/manifest\.json.*$/,'').replace(/\/$/,'');
+  for(const k of [...cache.keys()])if(k===a.url||k.startsWith(base+'/'))cache.delete(k);
+ }catch{}
+};
+function refreshAddon(a,opts){
+ const o=opts||{};
+ if(!a||!a.url)return Promise.resolve({ok:false,addon:a,error:'missing url'});
+ if(INFLIGHT.has(a.url))return INFLIGHT.get(a.url);
+ const prev=HEALTH.get(a.url)||{ok:false,fails:0,lastOk:0,lastTry:0,err:''};
+ if(!o.force&&prev.ok&&Date.now()-prev.lastOk<10000){
+  clearAddonCache(a);
+  return Promise.resolve({ok:true,addon:a,cached:true});
+ }
+ const retries=o.retry==null?1:+o.retry,delay=o.delay==null?1100:+o.delay,timeout=o.timeout||11000;
+ const run=(async()=>{
+  clearAddonCache(a);
+  let lastErr=null;
+  for(let attempt=0;attempt<=retries;attempt++){
+   if(attempt>0)await new Promise(r=>setTimeout(r,delay*attempt));
+   try{
+    const m=await withT(getJSON(a.url,{fresh:true,timeout}),timeout);
+    if(!m||!m.name||!Array.isArray(m.resources))throw Error('Invalid add-on manifest');
+    const hadCats=(a.manifest&&a.manifest.catalogs&&a.manifest.catalogs.length)||0;
+    a.manifest=m;
+    try{LS.set('kman:'+a.url,m)}catch{}
+    try{LS.set('addons',addons)}catch{}
+    clearAddonCache(a);
+    HEALTH.set(a.url,{ok:true,fails:0,lastOk:Date.now(),lastTry:Date.now(),err:''});
+    try{dispatchEvent(new CustomEvent('k-addon-refreshed',{detail:{addon:a,ok:true,hadCats}}))}catch{}
+    return{ok:true,addon:a,manifest:m,hadCats};
+   }catch(e){lastErr=e}
+  }
+  const msg=String((lastErr&&lastErr.message)||lastErr||'Refresh failed');
+  HEALTH.set(a.url,{ok:false,fails:prev.fails+1,lastOk:prev.lastOk,lastTry:Date.now(),err:msg});
+  try{dispatchEvent(new CustomEvent('k-addon-refreshed',{detail:{addon:a,ok:false,error:msg}}))}catch{}
+  return{ok:false,addon:a,error:msg};
+ })().finally(()=>INFLIGHT.delete(a.url));
+ INFLIGHT.set(a.url,run);
+ return run;
+}
+function refreshFailedAddons(list,opts){
+ const seen=new Set(),targets=[];
+ const src=list&&list.length?list:addons.filter(a=>a&&!a.off);
+ src.forEach(a=>{if(a&&a.url&&!seen.has(a.url)){seen.add(a.url);targets.push(a)}});
+ return Promise.all(targets.map(a=>refreshAddon(a,{force:true,retry:1,...(opts||{})})));
+}
+window.KAddonFix={refreshAddon,refreshFailedAddons,clearAddonCache,health:HEALTH};
+
+function refresh(a,opt){
+ return refreshAddon(a,{retry:1,delay:1800,timeout:12000,...(opt||{})}).then(r=>{
+  if(r&&r.ok&&!r.hadCats&&r.manifest&&r.manifest.catalogs&&r.manifest.catalogs.length){
+   if(/^#?\/?$/.test(location.hash)&&!Q('#pl'))try{route()}catch{}
+  }
+  return r;
+ }).catch(()=>({ok:false,addon:a}));
 }
 function installSources(){
  try{
@@ -52,15 +107,17 @@ function installSources(){
   const rec=REC.map(([u,i,n])=>{const ex=addons.find(x=>x.url===u),a=ex||{url:u,manifest:LS.get('kman:'+u,null)||{id:i,version:'1.0.0',name:n,description:n,resources:[],types:[],catalogs:[]}};a.core=1;a.kin=1;if(!ex)addons.push(a);return a});
   rec.forEach(a=>{
    if((a.manifest.catalogs||[]).length||(a.manifest.resources||[]).length)return;
-   withT(getJSON(a.url),9000).then(m=>{
-    if(m&&m.name&&m.resources){a.manifest=m;try{LS.set('kman:'+a.url,m)}catch{}LS.set('addons',addons);try{cache.clear()}catch{}
-     if(/^#?\/?$/.test(location.hash)&&!Q('#pl'))try{route()}catch{}}
-   }).catch(()=>{});
+   refresh(a,{force:true,timeout:9000});
   });
-  setTimeout(()=>rec.forEach(refresh),4000);
+  setTimeout(()=>rec.filter(a=>addons.includes(a)&&!a.off).forEach(a=>refresh(a)),4000);
   addons=addons.filter(a=>!RM().includes(a.url));
   LS.set('addons',addons);
-  setTimeout(()=>mine.filter(a=>addons.includes(a)).forEach(refresh),1500);
+  setTimeout(()=>{
+   const active=mine.filter(a=>addons.includes(a)&&!a.off);
+   active.forEach(a=>refresh(a,{force:true}));
+   /* also auto-recover any user add-on whose cached manifest was incomplete */
+   addons.filter(a=>!a.off&&!a.kin&&!(a.manifest&&a.manifest.resources&&a.manifest.resources.length)).forEach(a=>refresh(a,{force:true}));
+  },1500);
  }catch{}
 }
 {const b0=window.boot;window.boot=async()=>{installSources();return b0()}}

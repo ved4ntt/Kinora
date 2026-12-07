@@ -14,6 +14,7 @@ const WIN=/Electron/.test(navigator.userAgent);
 const ANDROID=!!((window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())||window.KinoraNative);
 const APP_PLAYER=WIN||ANDROID;
 const withT=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(Error('timeout')),ms))]);
+const b64=s=>{try{return btoa(unescape(encodeURIComponent(s)))}catch{return btoa(String(s).replace(/[^\x00-\xff]/g,''))}};
 const qlab=q=>q>=2160?'4K':q?q+'p':'Auto';
 const host=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch{return''}};
 const MAIN='PenguPlay'; /* always tried first; then the HDHub family; CNCVerse is a last resort (its 3 best sources only) */
@@ -103,22 +104,93 @@ function formsOf(type,id,vid,meta){
 }
 function entryFor(type,id,vid,meta){
  const key=type+'|'+(vid||id),old=SC.get(key);
- if(old&&Date.now()-old.t<9e5&&!(old.finished&&!old.S.length&&Date.now()-old.t>3e4))return old;
+ if(old&&Date.now()-old.t<9e5&&!(old.finished&&!old.S.length&&Date.now()-old.t>12000)&&!(old.failed&&old.failed.length&&!old.S.length&&Date.now()-old.t>8000))return old;
  const forms=formsOf(type,id,vid,meta||{});
- const e={t:Date.now(),S:[],seen:new Set(),don:[],finished:false,subs:new Set(),emit(){e.subs.forEach(f=>{try{f()}catch{}})}};
+ const e={t:Date.now(),S:[],seen:new Set(),don:[],finished:false,primaryDone:false,recovering:new Set(),failed:[],recovered:[],subs:new Set(),emit(){e.subs.forEach(f=>{try{f()}catch{}})}};
  SC.set(key,e);if(SC.size>14)SC.delete(SC.keys().next().value);
- const list=addons.filter(a=>forms.find(x=>has(a,'stream',type,x)));
- if(!list.length){e.finished=true;return e}
- Promise.all(list.map(async a=>{
-  const sid=forms.find(x=>has(a,'stream',type,x));
-  const r=await withT(call(a,'stream',type,sid),14000).catch(()=>({}));
-  (r.streams||[]).forEach(raw=>{
-   const p=parse(raw,a.manifest.name);if(!p)return;
+ const ingest=(streams,an)=>{
+  let added=0;
+  (streams||[]).forEach(raw=>{
+   const p=parse(raw,an);if(!p)return;
    if(p.donate){if(p.kind==='ext'||p.url)e.don.push(p);return}
-   if(e.seen.has(p.key))return;e.seen.add(p.key);e.S.push(p);
+   if(e.seen.has(p.key))return;e.seen.add(p.key);e.S.push(p);added++;
   });
-  e.emit();
- })).then(()=>{e.finished=true;e.emit()});
+  return added;
+ };
+ const markFailed=(a,sid,err)=>{
+  const name=(a.manifest&&a.manifest.name)||'Add-on';
+  if(!e.failed.some(x=>x.url===a.url))e.failed.push({addon:a,url:a.url,name,sid,reason:String((err&&err.message)||err||'failed')});
+ };
+ const recoverAddon=async(a,sid,err)=>{
+  const name=(a.manifest&&a.manifest.name)||'Add-on';
+  e.recovering.add(name);e.finished=false;e.emit();
+  try{
+   if(window.KAddonFix&&KAddonFix.refreshAddon)await KAddonFix.refreshAddon(a,{force:true,retry:1,delay:900,timeout:10000});
+   const sid2=forms.find(x=>has(a,'stream',type,x))||sid;
+   if(!sid2){markFailed(a,sid,err);return}
+   let r=null,lastErr=null;
+   for(let k=0;k<2;k++){
+    if(k>0)await new Promise(res=>setTimeout(res,900));
+    try{r=await withT(call(a,'stream',type,sid2,undefined,{fresh:true,timeout:12000}),13000);lastErr=null;break}catch(er){lastErr=er}
+   }
+   if(lastErr){markFailed(a,sid2,lastErr);return}
+   const newName=(a.manifest&&a.manifest.name)||name;
+   const added=ingest(r&&r.streams,newName);
+   e.failed=e.failed.filter(x=>x.url!==a.url);
+   if(added>0&&!e.recovered.some(x=>x.url===a.url))e.recovered.push({url:a.url,name:newName,count:added});
+  }finally{
+   e.recovering.delete(name);
+   e.finished=e.primaryDone&&e.recovering.size===0;
+   e.emit();
+  }
+ };
+ e.retryFailed=async()=>{
+  const targets=e.failed.length?e.failed.map(x=>({a:x.addon,sid:x.sid})):addons.filter(a=>!a.off).map(a=>({a,sid:forms.find(x=>has(a,'stream',type,x))})).filter(x=>x.sid);
+  if(!targets.length){e.finished=true;e.emit();return}
+  await Promise.all(targets.map(({a,sid})=>recoverAddon(a,sid,'retry')));
+ };
+ const list=addons.filter(a=>forms.find(x=>has(a,'stream',type,x)));
+ const broken=addons.filter(a=>a&&!a.off&&!(a.manifest&&Array.isArray(a.manifest.resources)&&a.manifest.resources.length));
+ if(!list.length&&!broken.length){e.primaryDone=true;e.finished=true;return e}
+ const tasks=[
+  ...list.map(async a=>{
+   const sid=forms.find(x=>has(a,'stream',type,x));
+   try{
+    const r=await withT(call(a,'stream',type,sid),14000);
+    const added=ingest(r&&r.streams,a.manifest.name);
+    if(!added&&r&&Array.isArray(r.streams)&&r.streams.length===0&&window.KAddonFix&&KAddonFix.health){
+     const h0=KAddonFix.health.get(a.url);
+     if((h0&&!h0.ok)||/^1\.0\.0$/.test((a.manifest&&a.manifest.version)||'')&&a.core){
+      /* cold-start or stale stub manifest returned empty: refresh quietly in background */
+      recoverAddon(a,sid,'empty');return;
+     }
+    }
+    e.emit();
+   }catch(err){
+    await recoverAddon(a,sid,err);
+   }
+  }),
+  ...broken.map(async a=>{
+   const name=(a.manifest&&a.manifest.name)||'Add-on';
+   e.recovering.add(name);e.emit();
+   try{
+    if(window.KAddonFix&&KAddonFix.refreshAddon){
+     const res=await KAddonFix.refreshAddon(a,{force:true,retry:1,delay:900,timeout:10000});
+     const sid=res&&res.ok&&forms.find(x=>has(a,'stream',type,x));
+     if(sid){
+      const r=await withT(call(a,'stream',type,sid,undefined,{fresh:true,timeout:12000}),13000).catch(()=>null);
+      const added=r&&ingest(r.streams,a.manifest.name);
+      if(added>0)e.recovered.push({url:a.url,name:a.manifest.name,count:added});
+     }
+    }
+   }finally{
+    e.recovering.delete(name);
+    e.finished=e.primaryDone&&e.recovering.size===0;
+    e.emit();
+   }
+  })
+ ];
+ Promise.all(tasks).then(()=>{e.primaryDone=true;e.finished=e.recovering.size===0;e.emit()});
  return e;
 }
 
@@ -161,7 +233,7 @@ E.play=function(s,ctx,t0){
  /* Windows app: plain files go through the built-in fast proxy (it also adds the headers the host wants) */
  if(!mpvGo&&WIN&&SRVOK()&&!s._srv&&!s._kp&&/^https?:/i.test(s.url)&&(!/\.m3u8(\?|$)/i.test(s.url)||!!(s.behaviorHints&&s.behaviorHints.proxyHeaders&&s.behaviorHints.proxyHeaders.request))&&!/^https?:\/\/127\.0\.0\.1/.test(s.url)){
   const c=srvCfg(),hd=s.behaviorHints&&s.behaviorHints.proxyHeaders&&s.behaviorHints.proxyHeaders.request,bh={...(s.behaviorHints||{})};delete bh.proxyHeaders;
-  return E.play({...s,_o:s._o||s,_kp:1,behaviorHints:bh,url:c.url.replace(/\/$/,'')+'/proxy?k='+encodeURIComponent(c.key)+'&u='+encodeURIComponent(s.url)+(hd?'&h='+encodeURIComponent(btoa(JSON.stringify(hd))):'')+(/\.m3u8(\?|$)/i.test(s.url)?'&x=.m3u8':'')},ctx,t0);
+  return E.play({...s,_o:s._o||s,_kp:1,behaviorHints:bh,url:c.url.replace(/\/$/,'')+'/proxy?k='+encodeURIComponent(c.key)+'&u='+encodeURIComponent(s.url)+(hd?'&h='+encodeURIComponent(b64(JSON.stringify(hd))):'')+(/\.m3u8(\?|$)/i.test(s.url)?'&x=.m3u8':'')},ctx,t0);
  }
  if(!mpvGo&&SRVOK()&&!s._srv&&s.behaviorHints&&s.behaviorHints.proxyHeaders&&!(window.KNative&&KNative.can(s)))return play(srvStream(s),ctx,t0);
  /* Windows: files play AS THEY ARE. Only two things still go through the converter: containers Chromium cannot open (avi, wmv, ts ...) and HEVC on a PC that
@@ -454,7 +526,8 @@ V.watch=async function(type,id,vid){
  metaP.then(applyMeta);
 
  /* ---------- streams ---------- */
- const E0=(pick&&pick._a==='Live TV')?{S:[],don:[],finished:true,subs:new Set()}:entryFor(type,id,vid,meta),extra=[],bad=new Set(),don=E0.don;
+ let E0=(pick&&pick._a==='Live TV')?{S:[],don:[],finished:true,recovering:new Set(),failed:[],recovered:[],subs:new Set()}:entryFor(type,id,vid,meta);
+ const extra=[],bad=new Set(),shownRec=new Set();let don=E0.don;
  const tried=[];
  let cur=null,st={lang:'',q:0},started=false,graceT=0,waiting=false,popTab='lang';
  KPlay.last=E0.S;
@@ -576,7 +649,9 @@ V.watch=async function(type,id,vid){
     rate,
     offOn:!cursub,
     tracks,
-    opts:o
+    opts:o,
+    recoveringAddons:E0.recovering?[...E0.recovering]:[],
+    hasFailedAddons:!!(E0.failed&&E0.failed.length)
    });
    const b=Q('.kpb',el);if(b)b.scrollTop=keep;
    return;
@@ -632,6 +707,7 @@ V.watch=async function(type,id,vid){
   el.style.cssText='top:'+(o.pos==null?88:o.pos)+'%;font-size:'+fs+'px;line-height:'+(o.lh||1.38)+';font-family:'+ff+';font-weight:'+(o.bold?700:500)+';color:'+rgba(o.col||'#ffffff',o.op==null?1:o.op)+';text-shadow:'+ed;
   el.dataset.bg=rgba(o.bgc||'#000000',o.bg==null?.55:o.bg);
   const sp=Q('span',el);if(sp)sp.style.background=el.dataset.bg;
+  const v=VID();if(v&&v.kSubStyle)v.kSubStyle(o);
  };
  const drawCue=()=>{
   const el=Q('#kcue');if(!el)return;
@@ -640,6 +716,8 @@ V.watch=async function(type,id,vid){
   if(v&&sel&&sel.tr&&sel.tr.cues){
    const o={...SUBD,...LS.get('sub',{})},dl=+o.dl||0,t=(v.currentTime||0)-dl;
    for(const c of sel.tr.cues){const a=c._s!=null?c._s:c.startTime,b=c._e!=null?c._e:c.endTime;if(a<=t&&t<=b)txt+=(txt?'\n':'')+c.text}
+  }else if(v&&cursub&&cursub.k==='e'&&v.kCues){
+   const cs=v.kCues();if(cs&&cs.length)txt=cs.join('\n');
   }
   if(el._t===txt)return;el._t=txt;
   el.innerHTML=txt?'<span style="background:'+(el.dataset.bg||'rgba(0,0,0,.55)')+'">'+clean(txt)+'</span>':'';
@@ -694,7 +772,17 @@ V.watch=async function(type,id,vid){
  }
  function onBatch(){
   if(!live())return E0.subs.delete(onBatch);
+  if(E0.recovered&&E0.recovered.length){
+   E0.recovered.forEach(rc=>{
+    if(shownRec.has(rc.url))return;shownRec.add(rc.url);
+    if(started&&!waiting)say(rc.name+' refreshed \u00b7 '+rc.count+' stream'+(rc.count>1?'s':'')+' added');
+   });
+  }
   if(popOpen())renderPop();
+  if(!started&&!playable().length&&E0.recovering&&E0.recovering.size){
+   const lt=Q('#lt');if(lt&&!Q('.ltx',lt))lt.textContent='Refreshing '+[...E0.recovering].slice(0,2).join(', ')+'\u2026';
+   else{const ltx=Q('#lt .ltx');if(ltx)ltx.textContent='Refreshing '+[...E0.recovering].slice(0,2).join(', ')+'\u2026'}
+  }
   if(waiting){
    const n=orderSame({lang:st.lang,q:st.q})[0];
    if(n){waiting=false;use(n,curTime())}else if(E0.finished){waiting=false;showFail('No other source could play this title.')}
@@ -702,7 +790,10 @@ V.watch=async function(type,id,vid){
   }
   if(started)return;
   const pls=playable();
-  if(!pls.length){if(E0.finished)showFail(E0.S.length?'These sources only offer torrents, which cannot be played here.':'No source returned a stream for this title.');return}
+  if(!pls.length){
+   if(E0.finished)showFail(E0.S.length?'These sources only offer torrents, which cannot be played here.':'No source returned a stream for this title.');
+   return;
+  }
   if(pls.some(x=>x.prov===MAIN)||E0.finished)start();
   else if(!graceT)graceT=setTimeout(()=>{if(live()&&!started)start()},APP_PLAYER?250:1800);
  }
@@ -721,17 +812,43 @@ V.watch=async function(type,id,vid){
   }
   if(!n){n=orderSame({lang:st.lang,q:st.q})[0];if(n){const w=String(why||'').replace(/^(ExoPlayer|mpv|VLC):\s*/,'').replace(/[.\s]+$/,'').slice(0,90);say((w?w+'. ':'')+'Trying another source\u2026')}}
   if(n){use(n,t);return}
-  if(!E0.finished){waiting=true;const l=Q('#ld');if(l)l.classList.add('on');const e=Q('#lt');if(e)e.textContent='Looking for another source\u2026';return}
+  if(!E0.finished){waiting=true;const l=Q('#ld');if(l)l.classList.add('on');const e=Q('#lt');if(e)e.textContent=(E0.recovering&&E0.recovering.size)?'Refreshing '+[...E0.recovering].slice(0,2).join(', ')+'\u2026':'Looking for another source\u2026';return}
+  if(!E0.postFailRetried&&E0.failed&&E0.failed.length&&E0.retryFailed){
+   E0.postFailRetried=true;waiting=true;
+   const l=Q('#ld');if(l)l.classList.add('on');
+   const e=Q('#lt');if(e)e.textContent='Refreshing failed add-ons\u2026';
+   E0.retryFailed();
+   return;
+  }
   showFail(why);
  };
+ function restartEntry(forceRefresh){
+  E0.subs.delete(onBatch);
+  SC.delete(type+'|'+(vid||id));
+  bad.clear();started=false;waiting=false;graceT=0;
+  try{start.busy=0}catch{}
+  const box=Q('#vw');if(box)box.innerHTML='';
+  const l=Q('#ld');if(l)l.classList.add('on');
+  const lt=Q('#lt');if(lt)lt.textContent=forceRefresh?'Refreshing add-ons\u2026':'Finding sources\u2026';
+  const goNew=()=>{
+   if(!live())return;
+   E0=entryFor(type,id,vid,meta);don=E0.don;KPlay.last=E0.S;
+   E0.subs.add(onBatch);onBatch();
+  };
+  if(forceRefresh&&window.KAddonFix&&KAddonFix.refreshFailedAddons){
+   KAddonFix.refreshFailedAddons(null,{force:true}).finally(goNew);
+  }else goNew();
+ }
  function showFail(why){
   const l=Q('#ld');if(l)l.classList.remove('on');
   const box=Q('#vw');if(!box)return;
+  const fNote=E0.failed&&E0.failed.length?'<p style="font-size:12.5px;opacity:.72;margin-top:8px">Add-ons offline: '+h(E0.failed.map(x=>x.name).join(', '))+'</p>':'';
   const dt=tried.length?'<details class="kdet"><summary>What was tried ('+tried.length+')</summary>'+tried.slice(-8).map(x=>'<p><b>'+h(x.p)+(x.q?' \u00b7 '+qlab(x.q):'')+'</b> '+h(x.why)+'</p>').join('')+'</details>':'';
   const lowN=!allowLow?playable().filter(x=>x.q&&x.q<FLOOR&&!bad.has(x.key)).length:0;
-  box.innerHTML='<div class="kmsg">'+h(why)+dt+'<div class="kacts"><button class="btn p" id="kre">Try again</button>'+(lowN?'<button class="btn" id="klow">Play lower quality</button>':'')+(cur&&cur.url?'<button class="btn" id="kcp">Copy link</button>':'')+(ANDROID&&cur&&cur.url?'<button class="btn" id="kext">Open in a player app</button>':'')+'</div></div>';
+  box.innerHTML='<div class="kmsg">'+h(why)+fNote+dt+'<div class="kacts"><button class="btn p" id="kre">Try again</button><button class="btn" id="krf">Refresh add-ons &amp; retry</button>'+(lowN?'<button class="btn" id="klow">Play lower quality</button>':'')+(cur&&cur.url?'<button class="btn" id="kcp">Copy link</button>':'')+(ANDROID&&cur&&cur.url?'<button class="btn" id="kext">Open in a player app</button>':'')+'</div></div>';
   const lw=Q('#klow');if(lw)lw.onclick=()=>{allowLow=true;started=false;waiting=false;const b=Q('#ld');if(b)b.classList.add('on');start()};
-  const re=Q('#kre');if(re)re.onclick=()=>{bad.clear();started=false;waiting=false;SC.delete(type+'|'+(vid||id));const b=Q('#ld');if(b)b.classList.add('on');start()};
+  const re=Q('#kre');if(re)re.onclick=()=>restartEntry(false);
+  const rf=Q('#krf');if(rf)rf.onclick=()=>restartEntry(true);
   const cp=Q('#kcp');if(cp)cp.onclick=()=>navigator.clipboard.writeText(cur.url).then(()=>say('Link copied. Paste it into VLC or MX Player.')).catch(()=>say('Could not copy the link'));
   const ex=Q('#kext');if(ex)ex.onclick=()=>openExternal(cur);
  }
@@ -885,7 +1002,8 @@ V.watch=async function(type,id,vid){
   const g=sel=>e.target.closest(sel),v=VID();
   if(g('[data-close]')){hidePop();return}
   const tb=g('[data-tab]');if(tb){popTab=tb.dataset.tab;renderPop();syncPk();return}
-  const l=g('[data-l]'),q=g('[data-q]'),a=g('[data-a]'),t=g('[data-t]'),r=g('[data-r]'),sr=g('[data-src]'),rt=g('[data-retest]');
+  const l=g('[data-l]'),q=g('[data-q]'),a=g('[data-a]'),t=g('[data-t]'),r=g('[data-r]'),sr=g('[data-src]'),rt=g('[data-retest]'),rfa=g('[data-rfaddons]');
+  if(rfa&&E0.retryFailed){rfa.disabled=true;rfa.textContent='Refreshing\u2026';E0.retryFailed().then(()=>{if(live())renderPop()}).catch(()=>{if(live())renderPop()});return}
   if(l){choose(l.dataset.l,null);renderPop();return}
   if(q){choose(null,+q.dataset.q);renderPop();return}
   if(sr){const p=playable().find(x=>x.key===sr.dataset.src);if(p&&p!==cur){try{toast('Switching to '+p.prov+(p.mbps?' ('+p.mbps+' Mbps)':'')+'\u2026')}catch{}use(p,curTime())}return}

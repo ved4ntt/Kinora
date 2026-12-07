@@ -38,6 +38,15 @@ const decodeHeaders = (q) => {
 };
 const headerArg = (h) => Object.entries(h).map(([k, v]) => `${k}: ${v}\r\n`).join('');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const cleanHeaders = () => ({ 'User-Agent': BROWSER_UA, 'Accept': '*/*', 'Accept-Encoding': 'identity' });
+const hasExtraHeaders = (h) => Object.keys(h || {}).some((k) => !/^(user-agent|accept|accept-encoding)$/i.test(k));
+const readWithTimeout = (reader, ms = 12000) => {
+  let to;
+  return Promise.race([
+    reader.read().finally(() => clearTimeout(to)),
+    new Promise((_, rej) => { to = setTimeout(() => { try { reader.cancel(); } catch {} rej(new Error('stream timeout')); }, ms); }),
+  ]);
+};
 // The proxy must see the real bytes: never let the host compress them (it would break sizes and ranges).
 const UP = (h) => { const o = { ...h }; for (const k of Object.keys(o)) if (/^accept-encoding$/i.test(k)) delete o[k]; o['Accept-Encoding'] = 'identity'; return o; };
 const MIME = { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mkv: 'video/x-matroska', mov: 'video/quicktime', ts: 'video/mp2t', m3u8: 'application/vnd.apple.mpegurl', mp3: 'audio/mpeg', m4a: 'audio/mp4' };
@@ -56,6 +65,7 @@ function startServer({ www, tmp, port = 38787 }) {
   try { for (const d of fs.readdirSync(tmp)) fs.rmSync(path.join(tmp, d), { recursive: true, force: true }); } catch {}
   const jobs = new Map();
   const metaCache = new Map();
+  const trackCache = new Map();
   const hostOk = new Map();
   const caps = { hevc: false, hw: 'none' }; // hevc: the page tells us whether this PC can decode HEVC; hw: which hardware video encoder works here
   const app = express();
@@ -140,13 +150,19 @@ function startServer({ www, tmp, port = 38787 }) {
   app.get('/tracks', auth, async (req, res) => {
     const u = req.query.u;
     if (!(await safeUrl(u))) return res.json({ ok: false, audio: [] });
-    const hs = headerArg(decodeHeaders(req.query.h));
-    execFile(FFPROBE, ['-v', 'error', '-analyzeduration', '3000000', '-probesize', '5000000', ...(hs ? ['-headers', hs] : []), '-show_entries', 'stream=codec_type,codec_name,channels:stream_tags=language,title:stream_disposition=default', '-of', 'json', u], { timeout: 20000, windowsHide: true }, (err, out) => {
+    const headers = decodeHeaders(req.query.h);
+    const tkey = u + '|' + JSON.stringify(headers);
+    const hit = trackCache.get(tkey);
+    if (hit && Date.now() - hit.t < 600000) return res.set('Cache-Control', 'no-store').json(hit.v);
+    const hs = headerArg(headers);
+    execFile(FFPROBE, ['-v', 'error', '-analyzeduration', '2500000', '-probesize', '4500000', ...(hs ? ['-headers', hs] : []), '-show_entries', 'stream=codec_type,codec_name,channels:stream_tags=language,title:stream_disposition=default', '-of', 'json', u], { timeout: 20000, windowsHide: true }, (err, out) => {
       let streams = [];
       try { streams = JSON.parse(out || '{}').streams || []; } catch {}
       const audio = streams.filter((s) => s.codec_type === 'audio').map((s) => ({ codec: s.codec_name || '', channels: +s.channels || 2, lang: (s.tags && s.tags.language) || '', title: (s.tags && s.tags.title) || '', def: !!(s.disposition && s.disposition.default) }));
       const v = streams.find((s) => s.codec_type === 'video') || {};
-      res.set('Cache-Control', 'no-store').json({ ok: audio.length > 0, audio, video: { codec: v.codec_name || '' } });
+      const val = { ok: audio.length > 0, audio, video: { codec: v.codec_name || '' } };
+      if (val.ok) trackCache.set(tkey, { t: Date.now(), v: val });
+      res.set('Cache-Control', 'no-store').json(val);
     });
   });
   app.get('/audio', auth, async (req, res) => {
@@ -182,12 +198,23 @@ function startServer({ www, tmp, port = 38787 }) {
   const keyOf = (u, h) => u + '|' + JSON.stringify(h);
 
   // One tiny ranged request tells us: are ranges honoured, how big is the file, what is the real address after redirects.
+  async function fetchUp(u, headers, extra, signal) {
+    let r = await fetch(u, { headers: { ...UP(headers), ...(extra || {}) }, redirect: 'follow', signal });
+    let usedClean = false;
+    if ((r.status === 400 || r.status === 401 || r.status === 403) && hasExtraHeaders(headers)) {
+      try { r.body && r.body.cancel(); } catch {}
+      r = await fetch(u, { headers: { ...cleanHeaders(), ...(extra || {}) }, redirect: 'follow', signal });
+      usedClean = true;
+    }
+    return { r, usedClean };
+  }
+
   async function getMeta(u, headers, signal) {
     const key = keyOf(u, headers);
     const hit = metaCache.get(key);
     if (hit && Date.now() - hit.t < 600000) return hit;
-    const r = await fetch(u, { headers: { ...UP(headers), Range: 'bytes=0-0' }, redirect: 'follow', signal });
-    const meta = { size: 0, ranges: false, type: r.headers.get('content-type') || '', final: r.url || u, t: Date.now() };
+    const { r, usedClean } = await fetchUp(u, headers, { Range: 'bytes=0-0' }, signal);
+    const meta = { size: 0, ranges: false, type: r.headers.get('content-type') || '', final: r.url || u, clean: usedClean, t: Date.now() };
     const cr = /\/(\d+)$/.exec(r.headers.get('content-range') || '');
     if (r.status === 206 && cr) { meta.size = +cr[1]; meta.ranges = true; }
     else if (r.status === 200) { meta.size = +(r.headers.get('content-length') || 0); meta.ranges = false; }
@@ -219,7 +246,7 @@ function startServer({ www, tmp, port = 38787 }) {
         }
         const reader = resp.body.getReader();
         for (;;) {
-          const { done, value } = await reader.read();
+          const { done, value } = await readWithTimeout(reader, 12000);
           if (done) break;
           let buf = Buffer.from(value.buffer, value.byteOffset, value.length);
           if (end !== Infinity && pos + buf.length - 1 > end) buf = buf.subarray(0, end - pos + 1);
@@ -248,7 +275,7 @@ function startServer({ www, tmp, port = 38787 }) {
     const reader = r.body.getReader();
     let pos = 0;
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await readWithTimeout(reader, 12000);
       if (done) break;
       let buf = Buffer.from(value.buffer, value.byteOffset, value.length);
       const a = pos, b = pos + buf.length - 1;
@@ -269,10 +296,23 @@ function startServer({ www, tmp, port = 38787 }) {
     let next = start;
     const grab = (a, len) => {
       const b = Math.min(a + len - 1, end);
-      const once = () => fetch(u, { headers: { ...UP(headers), Range: `bytes=${a}-${b}` }, redirect: 'follow', signal }).then(async (r) => {
-        if (r.status !== 206) throw new Error('status ' + r.status);
-        return Buffer.from(await r.arrayBuffer());
-      });
+      const once = async () => {
+        const cac = new AbortController();
+        const onAbort = () => cac.abort();
+        if (signal) {
+          if (signal.aborted) cac.abort();
+          else signal.addEventListener('abort', onAbort, { once: true });
+        }
+        const to = setTimeout(() => cac.abort(), 15000);
+        try {
+          const r = await fetch(u, { headers: { ...UP(headers), Range: `bytes=${a}-${b}` }, redirect: 'follow', signal: cac.signal });
+          if (r.status !== 206) throw new Error('status ' + r.status);
+          return Buffer.from(await r.arrayBuffer());
+        } finally {
+          clearTimeout(to);
+          if (signal) signal.removeEventListener('abort', onAbort);
+        }
+      };
       const p = once().catch(() => (signal && signal.aborted ? Promise.reject(new Error('aborted')) : once()));
       p.catch(() => {});
       return p;
@@ -291,20 +331,23 @@ function startServer({ www, tmp, port = 38787 }) {
     res.end();
   }
 
+  function sendM3u8(res, text, base, hParam) {
+    const hq = hParam ? '&h=' + encodeURIComponent(hParam) : '';
+    const prox = (x) => { try { return `/proxy?k=${KEY}&u=${encodeURIComponent(new URL(x, base).href)}${hq}`; } catch { return x; } };
+    const out = text.split(/\r?\n/).map((l) => {
+      if (!l.trim()) return l;
+      if (l.startsWith('#')) return l.replace(/URI="([^"]+)"/g, (m, x) => `URI="${prox(x)}"`);
+      return prox(l.trim());
+    }).join('\n');
+    res.set({ 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-cache' }).send(out);
+  }
+
   async function serveM3u8(req, res, u, headers, ac) {
     try {
-      const r = await fetch(u, { headers: UP(headers), redirect: 'follow', signal: ac.signal });
+      const { r } = await fetchUp(u, headers, null, ac.signal);
       if (!r.ok) return res.status(r.status).send('Upstream error');
       const text = await r.text();
-      const base = r.url || u;
-      const hq = req.query.h ? '&h=' + encodeURIComponent(req.query.h) : '';
-      const prox = (x) => { try { return `/proxy?k=${KEY}&u=${encodeURIComponent(new URL(x, base).href)}${hq}`; } catch { return x; } };
-      const out = text.split(/\r?\n/).map((l) => {
-        if (!l.trim()) return l;
-        if (l.startsWith('#')) return l.replace(/URI="([^"]+)"/g, (m, x) => `URI="${prox(x)}"`);
-        return prox(l.trim());
-      }).join('\n');
-      res.set({ 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-cache' }).send(out);
+      sendM3u8(res, text, r.url || u, req.query.h);
     } catch (e) {
       if (!ac.signal.aborted && !res.headersSent) res.status(502).send('Upstream error');
     }
@@ -316,7 +359,7 @@ function startServer({ www, tmp, port = 38787 }) {
     const headers = { ...decodeHeaders(req.query.h) };
     const ac = new AbortController();
     res.on('close', () => { try { if (!ac.signal.aborted) ac.abort(); } catch {} });
-    if (/\.m3u8(\?|#|$)/i.test(u)) return serveM3u8(req, res, u, headers, ac);
+    if (req.query.x === '.m3u8' || /\.m3u8(\?|#|$)/i.test(u)) return serveM3u8(req, res, u, headers, ac);
 
     const key = keyOf(u, headers);
     const wantsRange = !!req.headers.range;
@@ -325,15 +368,20 @@ function startServer({ www, tmp, port = 38787 }) {
     try {
       // Plain request or the very first bytes of a source we have not seen yet: go straight to the host (nothing waits for a probe) and learn from the answer.
       if (!meta && (!wantsRange || /^bytes=0-/.test(req.headers.range))) {
-        const rq = wantsRange ? { ...UP(headers), Range: req.headers.range } : UP(headers);
-        const r = await fetch(u, { headers: rq, redirect: 'follow', signal: ac.signal });
+        const { r, usedClean } = await fetchUp(u, headers, wantsRange ? { Range: req.headers.range } : null, ac.signal);
         if (r.status >= 400) { res.status(r.status === 416 ? 416 : 502).end(); try { r.body && r.body.cancel(); } catch {} return; }
+        const upHdr = usedClean ? cleanHeaders() : headers;
+        const ctRaw = r.headers.get('content-type') || '';
+        if (/mpegurl/i.test(ctRaw) && r.status === 200) {
+          const text = await r.text();
+          return sendM3u8(res, text, r.url || u, usedClean ? '' : req.query.h);
+        }
         const cr = /\/(\d+)$/.exec(r.headers.get('content-range') || '');
         const cl = +(r.headers.get('content-length') || 0);
-        const type = mimeFor(r.headers.get('content-type') || '', u);
+        const type = mimeFor(ctRaw, u);
         let size = 0, ranges = false;
         if (r.status === 206 && cr) { size = +cr[1]; ranges = true; } else if (r.status === 200) size = cl;
-        if (size) metaCache.set(key, { size, ranges, type, final: r.url || u, t: Date.now() });
+        if (size) metaCache.set(key, { size, ranges, type, final: r.url || u, clean: usedClean, t: Date.now() });
         res.set({ 'Content-Type': type, 'Cache-Control': 'no-cache' });
         if (size) {
           // known size: always answer in the player's own language (206 for a ranged request) so the whole timeline is seekable
@@ -341,7 +389,7 @@ function startServer({ www, tmp, port = 38787 }) {
           if (r.status === 206 && ranges) {
             res.status(206).set({ 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${req0.start}-${req0.end}/${size}`, 'Content-Length': String(req0.end - req0.start + 1) });
             res.flushHeaders();
-            await streamRange(u, headers, req0.start, req0.end, res, ac, r);
+            await streamRange(r.url || u, upHdr, req0.start, req0.end, res, ac, r);
             return res.end();
           }
           // host ignored the range (200): the body is the whole file starting at byte 0
@@ -351,7 +399,7 @@ function startServer({ www, tmp, port = 38787 }) {
           const reader = r.body.getReader();
           let pos = 0;
           for (;;) {
-            const { done, value } = await reader.read();
+            const { done, value } = await readWithTimeout(reader, 12000);
             if (done) break;
             let buf = Buffer.from(value.buffer, value.byteOffset, value.length);
             if (pos + buf.length - 1 > req0.end) buf = buf.subarray(0, req0.end - pos + 1);
@@ -366,7 +414,7 @@ function startServer({ www, tmp, port = 38787 }) {
         res.flushHeaders();
         const reader = r.body.getReader();
         for (;;) {
-          const { done, value } = await reader.read();
+          const { done, value } = await readWithTimeout(reader, 12000);
           if (done) break;
           if (!res.write(Buffer.from(value.buffer, value.byteOffset, value.length))) await waitDrain(res);
           if (res.destroyed) break;
@@ -376,6 +424,7 @@ function startServer({ www, tmp, port = 38787 }) {
 
       // A jump (or a source we already know): we need the size and whether ranges work.
       meta = meta || await getMeta(u, headers, ac.signal);
+      const upHdr = meta.clean ? cleanHeaders() : headers;
       const size = meta.size;
       const rg = parseRange(req.headers.range, size) || (size ? { start: 0, end: size - 1 } : { start: 0, end: Infinity });
       if (size && (rg.start >= size || rg.start > rg.end)) return res.status(416).set('Content-Range', 'bytes */' + size).end();
@@ -389,26 +438,26 @@ function startServer({ www, tmp, port = 38787 }) {
       if (!meta.ranges) {
         if (!size) return res.status(502).send('This host cannot seek');
         res.__begin = () => { head(); res.flushHeaders(); };
-        return await streamSkip(u, headers, rg.start, rg.end, res, ac);
+        return await streamSkip(target, upHdr, rg.start, rg.end, res, ac);
       }
       // Large jump: parallel pieces. If any of them fails, carry on from the exact byte with one connection.
       if (size > 48 * 1024 * 1024 && rg.start > 0 && len > 8 * 1024 * 1024 && meta.par !== false) {
         const sent = { n: 0 };
         let began = false;
         try {
-          await pump(target, headers, rg.start, rg.end, res, ac.signal, () => { began = true; head(); res.flushHeaders(); }, sent);
+          await pump(target, upHdr, rg.start, rg.end, res, ac.signal, () => { began = true; head(); res.flushHeaders(); }, sent);
           return;
         } catch (e) {
           if (ac.signal.aborted || res.destroyed) return;
           meta.par = false; // this host does not like parallel requests: do not try again
           if (!began) { head(); res.flushHeaders(); }
-          await streamRange(target, headers, rg.start + sent.n, rg.end, res, ac);
+          await streamRange(target, upHdr, rg.start + sent.n, rg.end, res, ac);
           return res.end();
         }
       }
       head();
       res.flushHeaders();
-      await streamRange(target, headers, rg.start, rg.end, res, ac);
+      await streamRange(target, upHdr, rg.start, rg.end, res, ac);
       return res.end();
     } catch (e) {
       if (ac.signal.aborted || e?.name === 'AbortError') return;
@@ -459,8 +508,9 @@ function startServer({ www, tmp, port = 38787 }) {
     });
   }
 
-  async function startJob(u, headers) {
-    const id = crypto.createHash('sha1').update(u + JSON.stringify(headers) + (caps.hevc ? 'h' : '')).digest('hex').slice(0, 16);
+  async function startJob(u, headers, aIdx = 0) {
+    const aSel = Math.max(0, Math.min(31, parseInt(aIdx, 10) || 0));
+    const id = crypto.createHash('sha1').update(u + JSON.stringify(headers) + (caps.hevc ? 'h' : '') + '|a' + aSel).digest('hex').slice(0, 16);
     let job = jobs.get(id);
     if (job) { job.last = Date.now(); return job; }
     const dir = path.join(tmp, id);
@@ -470,17 +520,17 @@ function startServer({ www, tmp, port = 38787 }) {
     killJobs(id);
     const hs = headerArg(headers);
     const [{ codec, pix, acodec, channels }, hw] = await Promise.all([probe(u, hs), detectHw()]);
-    const hevcCopy = caps.hevc && codec === 'hevc' && /^yuv420p(10le)?$/.test(pix);
-    const copyVideo = (codec === 'h264' && (pix === 'yuv420p' || pix === '')) || hevcCopy;
+    const hevcCopy = caps.hevc && codec === 'hevc' && /^yuv420p(10le)?$/i.test(pix);
+    const copyVideo = (codec === 'h264' && (/^(yuv420p|yuvj420p|nv12)$/i.test(pix) || pix === '')) || hevcCopy;
     // Copy whenever the player can decode the video as it is (no quality loss, no CPU). Re-encode only when it cannot,
     // with the graphics card if one works, and at the original size (no downscale) in that case.
     const soft = hw === 'none';
-    const args = ['-hide_banner', '-loglevel', 'error', '-analyzeduration', '3000000', '-probesize', '6000000',
+    const args = ['-hide_banner', '-loglevel', 'error', '-analyzeduration', '2000000', '-probesize', '4000000',
       '-user_agent', BROWSER_UA,
-      ...(copyVideo ? [] : ['-hwaccel', 'auto']),
+      ...(copyVideo ? [] : ['-hwaccel', 'auto', '-threads', '0']),
       ...(hs ? ['-headers', hs] : []),
       '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5', '-i', u,
-      '-map', '0:v:0', '-map', '0:a:0?', '-sn',
+      '-map', '0:v:0', '-map', `0:a:${aSel}?`, '-sn',
       ...(copyVideo ? ['-c:v', 'copy', ...(hevcCopy ? ['-tag:v', 'hvc1'] : [])] : [...encArgs(hw), ...(soft ? ['-vf', "scale='min(1920,iw)':-2"] : [])]),
       // Surround is kept (up to 5.1) instead of being folded down to stereo: DD+ 5.1 becomes AAC 5.1. Chromium cannot pass Dolby through, so this is the best it can play.
       ...(acodec === 'aac' ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-ac', String(Math.max(1, Math.min(6, channels || 2))), '-b:a', (channels || 2) > 2 ? '384k' : '192k']),
@@ -500,12 +550,12 @@ function startServer({ www, tmp, port = 38787 }) {
     const u = req.query.u;
     if (!(await safeUrl(u))) return res.status(400).send('Bad url');
     try {
-      const job = await startJob(u, decodeHeaders(req.query.h));
+      const job = await startJob(u, decodeHeaders(req.query.h), req.query.a);
       const playlist = path.join(job.dir, 'index.m3u8');
-      for (let i = 0; i < 270; i++) {
+      for (let i = 0; i < 450; i++) {
         if (fs.existsSync(playlist) && fs.readFileSync(playlist, 'utf8').includes('#EXTINF')) return res.redirect(302, `/hls/${job.id}/index.m3u8`);
         if (job.done) break;
-        await sleep(150);
+        await sleep(80);
       }
       res.status(502).send('Could not start playback. ' + job.err);
     } catch { res.status(500).send('Error'); }
@@ -546,6 +596,7 @@ function startServer({ www, tmp, port = 38787 }) {
       else { try { trimBehind(j); } catch {} }
     }
     for (const [k, m] of metaCache) if (now - m.t > 900000) metaCache.delete(k);
+    for (const [k, m] of trackCache) if (now - m.t > 900000) trackCache.delete(k);
   }, 60000).unref();
 
   return new Promise((resolve, reject) => {
