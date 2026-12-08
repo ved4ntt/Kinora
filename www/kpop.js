@@ -94,9 +94,16 @@ function qual(d){
   '<button class="kq-row'+(d.auto?' on':'')+'" data-q="0" role="option" aria-selected="'+(!!d.auto)+'"><span class="kq-t">Auto<small>Best quality & bitrate for your speed</small></span>'+ck+'</button>'+
   (Q.length?Q.map(q=>'<button class="kq-row'+(q.on&&!d.auto?' on':'')+'" data-q="'+q.q+'" role="option" aria-selected="'+(!!(q.on&&!d.auto))+'"><span class="kq-t">'+esc(q.label)+(QNAME[q.q]?'<small>'+QNAME[q.q]+'</small>':'')+'</span>'+tags(q.tags)+ck+'</button>').join(''):'<p class="kq-empty"><i class="kq-sp"></i>Looking for qualities\u2026</p>')+'</div>';
  const S=d.sources||[];
- if(S.length>1){
-  h+=sec('Sources at this quality','<small>auto-ranked by speed</small>');
-  h+='<div class="kq-list" role="listbox">'+S.map(s=>'<button class="kq-row'+(s.on?' on':'')+'" data-src="'+esc(s.key)+'" role="option" aria-selected="'+(!!s.on)+'"><span class="kq-t">'+esc(s.prov)+'<small>'+(s.fit===0?'Smooth for your speed':s.fit===1?'May buffer slightly':'Heavy for your speed')+'</small></span>'+tags(s.tags)+ck+'</button>').join('')+'</div>';
+ if(S.length){
+  h+=sec('Sources at this quality','<small>how fast each one starts</small>');
+  h+='<div class="kq-list kq-srcs" role="listbox">'+S.map(s=>{
+   const t=s.ms?'Started in '+(s.ms/1000).toFixed(1)+' s':s.fail?'Failed: '+esc(s.fail):'Not tried yet';
+   const rp=s.rep?'<span class="kq-rs">'+(s.rep.g?'+'+s.rep.g+' ':'')+(s.rep.b?'-'+s.rep.b+' ':'')+(s.rep.s?'slow '+s.rep.s:'')+'</span>':'';
+   return '<div class="kq-src"><button class="kq-row'+(s.on?' on':'')+'" data-src="'+esc(s.key)+'" role="option" aria-selected="'+(!!s.on)+'"><span class="kq-t">'+esc(s.prov)+'<small>'+(s.fit===0?'Smooth for your speed':s.fit===1?'May buffer slightly':'Heavy for your speed')+'</small></span>'+tags(s.tags)+ck+'</button>'+
+    '<div class="kq-rb"><span class="kq-ms'+(s.ms?' ok':s.fail?' bad':'')+'">'+t+'</span>'+rp+'<button type="button" class="kq-rp" data-rep="'+esc(s.key)+'">Report</button></div>'+
+    (window.KPop&&KPop.repOpen===s.key?'<div class="kq-rc"><button type="button" data-repv="good" data-k="'+esc(s.key)+'">Works well</button><button type="button" data-repv="bad" data-k="'+esc(s.key)+'">Does not play</button><button type="button" data-repv="slow" data-k="'+esc(s.key)+'">Buffers</button></div>':'')+'</div>';
+  }).join('')+'</div>';
+  if(S.length>1)h+='<button type="button" class="kq-sw" data-swsrc="1">Switch source</button>';
  }
  h+=sec('Playback speed');
  h+='<div class="kq-seg" role="group">'+[.5,.75,1,1.25,1.5,2].map(r=>'<button data-r="'+r+'" class="'+(d.rate===r?'on':'')+'">'+r+'\u00d7</button>').join('')+'</div>';
@@ -159,5 +166,5 @@ function live(root,o){
 }
 
 const KPOPS=()=>(window.KPop&&window.KPop.stab==='style')?'style':'tracks';
-window.KPop={stab:'tracks',render,live,split,posName,bgName,cueCss,preview};
+window.KPop={stab:'tracks',repOpen:'',render,live,split,posName,bgName,cueCss,preview};
 })();
