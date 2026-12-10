@@ -1,0 +1,266 @@
+package app.kinora.data
+
+import app.kinora.core.Addon
+import app.kinora.core.AddonManifest
+import app.kinora.core.AddonProtocol
+import app.kinora.core.Catalog
+import app.kinora.core.CatalogRef
+import app.kinora.core.Json
+import app.kinora.core.Meta
+import app.kinora.core.MetaPreview
+import app.kinora.core.RankPrefs
+import app.kinora.core.Ranked
+import app.kinora.core.Stream
+import app.kinora.core.StreamRanking
+import app.kinora.core.UserData
+import app.kinora.core.asObj
+import app.kinora.core.str
+import app.kinora.core.strList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** Add-ons that ship with Kinora. Only public links live here: tokens never go into the app (Xperience is served by Kinora's own backend). */
+object BuiltIns {
+    data class Entry(val url: String, val private: Boolean = false)
+
+    val list = listOf(
+        Entry("https://v3-cinemeta.strem.io/manifest.json"),
+        Entry(KinoraConfig.XPERIENCE_MANIFEST, private = true),
+        Entry("https://94c8cb9f702d-tmdb-addon.baby-beamup.club/manifest.json"),
+        Entry("https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/manifest.json"),
+        Entry("https://opensubtitles-v3.strem.io/manifest.json"),
+    )
+}
+
+/**
+ * Everything the screens need: add-ons, catalogs, search, details, sources, the library and watch history, and the cloud sync of those.
+ * Add-on calls never throw: a slow or broken add-on simply contributes nothing.
+ */
+class KinoraRepository(private val svc: PlatformServices, val supabase: SupabaseClient, private val scope: CoroutineScope) {
+    private val t = svc.transport
+    private val store = svc.store
+
+    private val _addons = MutableStateFlow<List<Addon>>(emptyList())
+    val addons: StateFlow<List<Addon>> = _addons
+
+    private val _user = MutableStateFlow(UserData.fromJson(Json.parseOrNull(store.get("userdata"))))
+    val user: StateFlow<UserData> = _user
+
+    val profileName = MutableStateFlow(store.get("name").orEmpty())
+    val avatar = MutableStateFlow(store.get("avatar")?.toIntOrNull() ?: 0)
+
+    private val catalogCache = HashMap<String, Pair<Long, List<MetaPreview>>>()
+    private val metaCache = HashMap<String, Meta>()
+
+    // ------------------------------------------------------------------ add-ons
+
+    private fun userAddonUrls(): List<String> =
+        (Json.parseOrNull(store.get("addons")).strList() + _user.value.addons).distinct()
+            .filter { u -> BuiltIns.list.none { it.url == u } }
+
+    private fun isPrivate(url: String) = url.startsWith(KinoraConfig.SUPABASE_URL)
+
+    private suspend fun headersFor(addon: Addon?): Map<String, String> {
+        if (addon == null || !addon.private) return emptyMap()
+        val token = supabase.accessToken() ?: return emptyMap()
+        return mapOf("Authorization" to "Bearer $token", "apikey" to KinoraConfig.SUPABASE_KEY)
+    }
+
+    private fun cachedAddon(url: String, builtIn: Boolean, private: Boolean): Addon? {
+        val m = AddonProtocol.parseManifest(Json.parseOrNull(store.get("man:$url"))) ?: return null
+        return Addon(url, m, enabled = true, builtIn = builtIn, private = private)
+    }
+
+    /** shows the add-ons from the last run at once, then refreshes every manifest in parallel */
+    suspend fun loadAddons() {
+        val signedIn = supabase.session.value != null
+        val wanted = BuiltIns.list.filter { signedIn || !it.private }.map { Triple(it.url, true, it.private) } +
+            userAddonUrls().map { Triple(it, false, isPrivate(it)) }
+        _addons.value = wanted.mapNotNull { (u, b, p) -> cachedAddon(u, b, p) }
+        coroutineScope {
+            wanted.map { (u, b, p) ->
+                async {
+                    val probe = Addon(u, AddonManifest(u, u, "", "", null, emptyList(), emptyList(), null, emptyList(), false, false), builtIn = b, private = p)
+                    val r = try { withTimeoutOrNull(15_000) { t.request("GET", u, headersFor(probe), null, 12_000) } } catch (e: Exception) { null }
+                    val m = if (r != null && r.ok) AddonProtocol.parseManifest(Json.parseOrNull(r.body)) else null
+                    if (m != null) {
+                        store.put("man:$u", r!!.body)
+                        val a = Addon(u, m, builtIn = b, private = p)
+                        _addons.update { list -> if (list.any { it.url == u }) list.map { if (it.url == u) a else it } else list + a }
+                    }
+                }
+            }.awaitAll()
+        }
+        val order = wanted.map { it.first }
+        _addons.update { list -> list.sortedBy { order.indexOf(it.url) } }
+    }
+
+    /** throws IllegalArgumentException with a message fit for the user when the link is not an add-on */
+    suspend fun installAddon(raw: String) {
+        val url = AddonProtocol.normalizeAddonUrl(raw)
+        val r = try { t.request("GET", url, emptyMap(), null, 15_000) } catch (e: Exception) { throw IllegalArgumentException("Could not reach that link") }
+        val m = if (r.ok) AddonProtocol.parseManifest(Json.parseOrNull(r.body)) else null
+        requireNotNull(m) { "That link is not a Kinora/Stremio add-on" }
+        store.put("man:$url", r.body)
+        store.put("addons", Json.stringify((userAddonUrls() + url).distinct()))
+        _user.update { it.copy(addons = (it.addons + url).distinct()) }
+        persistUser()
+        _addons.update { list -> list.filter { it.url != url } + Addon(url, m) }
+    }
+
+    fun removeAddon(url: String) {
+        store.put("addons", Json.stringify(userAddonUrls() - url))
+        _user.update { it.copy(addons = it.addons - url) }
+        persistUser()
+        _addons.update { list -> list.filter { it.url != url || it.builtIn } }
+    }
+
+    // ------------------------------------------------------------------ browsing
+
+    private suspend fun json(addon: Addon, resource: String, type: String, id: String, extra: Map<String, String> = emptyMap(), timeout: Long = 15_000): Any? {
+        val url = AddonProtocol.resourceUrl(addon.base, resource, type, id, extra)
+        val h = headersFor(addon)
+        repeat(2) { attempt ->
+            val r = try { withTimeoutOrNull(timeout + 2_000) { t.request("GET", url, h, null, timeout) } } catch (e: Exception) { null }
+            if (r != null) return if (r.ok) Json.parseOrNull(r.body) else null
+            if (attempt == 0) delay(400)
+        }
+        return null
+    }
+
+    fun homeRows(): List<CatalogRef> = AddonProtocol.browsableCatalogs(_addons.value)
+
+    suspend fun catalog(ref: CatalogRef, skip: Int = 0, genre: String? = null): List<MetaPreview> {
+        val key = "${ref.addon.url}|${ref.catalog.id}|${ref.catalog.type}|$skip|$genre"
+        val hit = catalogCache[key]
+        val now = svc.nowMs()
+        if (hit != null && now - hit.first < 300_000) return hit.second
+        val extra = LinkedHashMap<String, String>()
+        if (genre != null) extra["genre"] = genre
+        if (skip > 0) extra["skip"] = skip.toString()
+        val items = AddonProtocol.parseMetas(json(ref.addon, "catalog", ref.catalog.type, ref.catalog.id, extra), ref.catalog.type)
+        if (items.isNotEmpty()) catalogCache[key] = now to items
+        return items
+    }
+
+    suspend fun search(query: String): List<MetaPreview> {
+        val q = query.trim()
+        if (q.length < 2) return emptyList()
+        val found = coroutineScope {
+            AddonProtocol.searchCatalogs(_addons.value).map { ref ->
+                async { AddonProtocol.parseMetas(json(ref.addon, "catalog", ref.catalog.type, ref.catalog.id, mapOf("search" to q), 12_000), ref.catalog.type) }
+            }.awaitAll()
+        }
+        return found.flatten().distinctBy { it.key }
+    }
+
+    suspend fun meta(type: String, id: String): Meta? {
+        metaCache["$type|$id"]?.let { return it }
+        for (a in _addons.value.filter { AddonProtocol.supports(it, "meta", type, id) }) {
+            val m = AddonProtocol.parseMeta(json(a, "meta", type, id), type)
+            if (m != null) { metaCache["$type|$id"] = m; return m }
+        }
+        return null
+    }
+
+    /** sources arrive one add-on at a time; each emission is everything found so far */
+    fun streams(type: String, videoId: String): Flow<List<Stream>> = channelFlow {
+        val acc = ArrayList<Stream>()
+        val lock = Mutex()
+        for (a in _addons.value.filter { AddonProtocol.supports(it, "stream", type, videoId) }) {
+            launch {
+                val found = AddonProtocol.parseStreams(withTimeoutOrNull(28_000) { json(a, "stream", type, videoId, timeout = 26_000) }, a)
+                if (found.isNotEmpty()) lock.withLock { acc.addAll(found); send(acc.toList()) }
+            }
+        }
+    }
+
+    fun rank(streams: List<Stream>, prefs: RankPrefs, netMbps: Double?): List<Ranked> =
+        StreamRanking.rank(streams, prefs.copy(addonOrder = prefs.addonOrder.ifEmpty { _addons.value.map { it.id } }), svc.deviceCaps(netMbps))
+
+    // ------------------------------------------------------------------ library, history, sync
+
+    fun libraryKey(m: MetaPreview) = m.type + m.id
+
+    fun toggleLibrary(m: MetaPreview) {
+        val item = mapOf("type" to m.type, "id" to m.id, "name" to m.name, "poster" to m.poster, "background" to m.background, "imdbRating" to m.imdbRating, "year" to (m.year ?: m.releaseInfo))
+        _user.update { it.toggleLibrary(libraryKey(m), item, svc.nowMs()) }
+        persistUser()
+    }
+
+    fun setReaction(m: MetaPreview, reaction: String?) {
+        _user.update { u -> u.copy(st = if (reaction == null) u.st - libraryKey(m) else u.st + (libraryKey(m) to reaction)) }
+        persistUser()
+    }
+
+    fun markEpisode(videoId: String, watched: Boolean) {
+        _user.update { u -> u.copy(ew = if (watched) u.ew + (videoId to 1L) else u.ew - videoId) }
+        persistUser()
+    }
+
+    /** same record the website writes: key = episode id for series, title id for films */
+    fun saveProgress(m: MetaPreview, videoId: String?, positionMs: Long, durationMs: Long) {
+        if (durationMs <= 0 || positionMs < 0) return
+        val entry = mapOf("type" to m.type, "id" to m.id, "vid" to videoId, "name" to m.name, "poster" to m.poster, "label" to "",
+            "t" to positionMs / 1000.0, "d" to durationMs / 1000.0)
+        _user.update { it.withProgress(videoId ?: m.id, entry, svc.nowMs()) }
+        persistUser(push = false)
+        pushSoon()
+    }
+
+    private fun persistUser(push: Boolean = true) {
+        store.put("userdata", Json.stringify(_user.value.toJson()))
+        if (push) pushSoon()
+    }
+
+    private var pushJob: Job? = null
+    private fun pushSoon() {
+        if (supabase.session.value == null) return
+        pushJob?.cancel()
+        pushJob = scope.launch { delay(3_000); pushNow() }
+    }
+
+    private suspend fun pushNow() {
+        try { supabase.pushProfile(profileName.value, avatar.value, _user.value) } catch (_: Exception) { /* offline: the next change retries */ }
+    }
+
+    /** pull the account's data, merge it with this device's, keep and upload the result */
+    suspend fun sync() {
+        if (supabase.session.value == null) return
+        val cloud = try { supabase.fetchProfile() } catch (_: Exception) { null } ?: return
+        _user.value = UserData.merge(_user.value, cloud.data)
+        if (profileName.value.isBlank() && cloud.name.isNotBlank()) { profileName.value = cloud.name; store.put("name", cloud.name) }
+        avatar.value = cloud.avatar.also { store.put("avatar", it.toString()) }
+        persistUser(push = false)
+        pushNow()
+    }
+
+    fun setProfile(name: String, avatarIndex: Int) {
+        profileName.value = name; avatar.value = avatarIndex
+        store.put("name", name); store.put("avatar", avatarIndex.toString())
+        pushSoon()
+    }
+
+    fun signOut() {
+        supabase.signOut()
+        _addons.update { l -> l.filter { !it.private } }
+    }
+
+    @Suppress("unused")
+    private fun catalogLabel(c: Catalog) = c.name
+    @Suppress("unused")
+    private fun unusedAsObj(x: Any?) = x.asObj() to x.str()
+}

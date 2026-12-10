@@ -1,0 +1,59 @@
+package app.kinora.player
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import app.kinora.core.Engine
+import app.kinora.core.SubtitleRef
+import kotlinx.coroutines.flow.StateFlow
+
+enum class PlayStatus { IDLE, LOADING, BUFFERING, READY, ENDED, ERROR }
+
+data class TrackInfo(val id: String, val label: String, val language: String?, val selected: Boolean)
+
+data class PlayerError(val message: String, val httpStatus: Int? = null)
+
+data class PlayerState(
+    val status: PlayStatus = PlayStatus.IDLE,
+    val playing: Boolean = false,
+    val positionMs: Long = 0,
+    val durationMs: Long = 0,
+    val bufferedMs: Long = 0,
+    /** true once the first video frame has actually been drawn */
+    val firstFrame: Boolean = false,
+    val audioTracks: List<TrackInfo> = emptyList(),
+    val subtitleTracks: List<TrackInfo> = emptyList(),
+    /** "3840x2160 HEVC 10-bit HDR10" and similar, as reported by the decoder */
+    val videoInfo: String? = null,
+    val error: PlayerError? = null,
+)
+
+data class MediaRequest(
+    val url: String,
+    val headers: Map<String, String>,
+    val startMs: Long,
+    val subtitles: List<SubtitleRef>,
+)
+
+/**
+ * One video player behind one interface. Android has Media3 (hardware decoding, HDR and Dolby passthrough through the system) with libVLC
+ * as the fallback; Windows has libmpv. The app talks to this interface only, so engines can be swapped per platform and per stream.
+ */
+interface PlayerEngine {
+    val engine: Engine
+    val state: StateFlow<PlayerState>
+
+    fun load(request: MediaRequest)
+    fun play()
+    fun pause()
+    fun seekTo(positionMs: Long)
+    fun setSpeed(speed: Float)
+    fun selectAudio(id: String)
+
+    /** null turns subtitles off */
+    fun selectSubtitle(id: String?)
+    fun release()
+
+    /** the video picture; the app draws its own controls on top */
+    @Composable
+    fun Surface(modifier: Modifier)
+}

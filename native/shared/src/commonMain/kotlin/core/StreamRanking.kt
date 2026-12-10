@@ -67,7 +67,7 @@ data class Ranked(val info: StreamInfo, val score: Double, val engines: List<Eng
 object StreamRanking {
     private val I = RegexOption.IGNORE_CASE
 
-    private val camRe = Regex("(?<![.\\w])(cam(rip)?|hd-?cam|hd-?ts|telesync|tele-?cine|hd-?tc|dvd-?scr(eener)?|screener|r5)(?![\\w])", I)
+    private val camRe = Regex("(?<![\\w])(cam(rip)?|hd-?cam|hd-?ts|telesync|tele-?cine|hd-?tc|dvd-?scr(eener)?|screener|r5)(?![\\w])", I)
     private val sampleRe = Regex("(?<![\\w])sample(?![\\w])", I)
     private val sizeRe = Regex("(\\d+(?:[.,]\\d+)?)\\s*(TB|GB|MB)(?![a-z])", I)
     private val seedRe = Regex("(?:\uD83D\uDC64|seeders?[:\\s]|\\bS:\\s*)\\s*(\\d{1,6})", I)
@@ -267,8 +267,7 @@ object StreamRanking {
             if (info.sizeBytes != null && info.sizeBytes < 200_000_000L && info.height >= 1080) { sc -= 15.0; notes.add("suspiciously small for this quality") }
 
             if (chain.isEmpty()) {
-                val n = Level.entries.let { engineNotes(info, caps) }
-                notes.addAll(n)
+                notes.addAll(engineNotes(info, caps))
                 sc -= 1000.0
             }
             scored.add(idx to Ranked(info, sc, chain, notes))
