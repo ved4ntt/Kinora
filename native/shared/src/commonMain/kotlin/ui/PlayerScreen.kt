@@ -1,0 +1,303 @@
+package app.kinora.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.dp
+import app.kinora.core.Clock
+import app.kinora.core.Hdr
+import app.kinora.core.Ranked
+import app.kinora.core.SourceKind
+import app.kinora.core.Stream
+import app.kinora.core.StreamRanking
+import app.kinora.data.KinoraRepository
+import app.kinora.data.PlatformServices
+import app.kinora.data.Prefs
+import app.kinora.player.PlayerController
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/**
+ * Full-screen player. Finds sources (they stream in from every add-on), picks the best playable one (or lets you choose), and starts it;
+ * the PlayerController then handles retries, header changes, engine switching and failover. Controls fade when idle.
+ */
+@Composable
+fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, req: PlayRequest, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var streams by remember { mutableStateOf<List<Stream>>(emptyList()) }
+    var searching by remember { mutableStateOf(true) }
+    var controller by remember { mutableStateOf<PlayerController?>(null) }
+    var showSources by remember { mutableStateOf(false) }
+    var showTracks by remember { mutableStateOf(false) }
+    val ranked = remember(streams) { repo.rank(streams, prefs.rankPrefs(), null) }
+
+    fun begin(first: Ranked) {
+        controller?.release()
+        val order = listOf(first) + ranked.filter { it.playable && it !== first }
+        val seriesVid = if (req.videoId != req.preview.id) req.videoId else null
+        controller = PlayerController(svc, scope, order, req.startMs, emptyList()) { pos, dur -> repo.saveProgress(req.preview, seriesVid, pos, dur) }.also { it.start() }
+        showSources = false
+    }
+
+    LaunchedEffect(req) {
+        launch { repo.streams(req.preview.type, req.videoId).collect { streams = it }; searching = false }
+        if (!prefs.autoPlay) { showSources = true; return@LaunchedEffect }
+        snapshotFlow { ranked.any { it.playable } }.first { it }
+        delay(2_500) // let the other add-ons answer, then take the best of everything found so far
+        if (controller == null) StreamRanking.autoPick(repo.rank(streams, prefs.rankPrefs(), null), prefs.rankPrefs())?.let { begin(it) }
+    }
+    DisposableEffect(Unit) { onDispose { controller?.release() } }
+
+    var activity by remember { mutableIntStateOf(0) }
+    var visible by remember { mutableStateOf(true) }
+    val c = controller
+    val ui = c?.ui?.collectAsState()?.value
+    val engine = c?.engine?.collectAsState()?.value
+    val st = ui?.state
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(activity, st?.playing, showSources, showTracks) {
+        visible = true
+        if (st?.playing == true && !showSources && !showTracks) { delay(3_200); visible = false }
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusTarget()
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                activity++
+                when (e.key) {
+                    Key.Spacebar, Key.K -> { c?.togglePlay(); true }
+                    Key.DirectionLeft, Key.J -> { c?.seekBy(-10_000); true }
+                    Key.DirectionRight, Key.L -> { c?.seekBy(10_000); true }
+                    Key.Escape -> { onBack(); true }
+                    else -> false
+                }
+            }
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); activity++ } } }
+            .pointerInput(Unit) { detectTapGestures(onTap = { if (visible) visible = false else activity++ }, onDoubleTap = { x -> c?.seekBy(if (x.x < size.width / 2) -10_000L else 10_000L) }) },
+    ) {
+        engine?.Surface(Modifier.fillMaxSize())
+
+        // while nothing is on screen yet: the title breathes, and the user is told what is happening
+        if (ui?.started != true) Loading(
+            req.title,
+            ui?.notice ?: when {
+                streams.isEmpty() && !searching -> "No sources were found for this title"
+                streams.isEmpty() -> "Finding sources ..."
+                else -> "Found ${streams.size} sources, picking the best one ..."
+            },
+            ui?.failed == true || (streams.isEmpty() && !searching),
+        )
+
+        AnimatedVisibility(visible || ui?.started != true, enter = fadeIn(tween(180)), exit = fadeOut(tween(300))) {
+            Controls(
+                title = req.title, playing = st?.playing == true, position = st?.positionMs ?: 0, duration = st?.durationMs ?: 0, buffered = st?.bufferedMs ?: 0,
+                info = listOfNotNull(st?.videoInfo, ui?.engine?.name?.lowercase()).joinToString("  ·  "),
+                onBack = onBack, onToggle = { c?.togglePlay() }, onSeekBy = { c?.seekBy(it) }, onSeek = { c?.seekTo(it) },
+                onSources = { showSources = true; showTracks = false }, onTracks = { showTracks = !showTracks; showSources = false },
+            )
+        }
+
+        if (showTracks && st != null) TracksPanel(
+            st.audioTracks, st.subtitleTracks, { engine?.selectAudio(it) }, { engine?.selectSubtitle(it) }, { showTracks = false },
+            Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 20.dp),
+        )
+        if (showSources || ui?.failed == true || (!searching && controller == null && streams.isNotEmpty())) SourceSheet(
+            ranked = ranked, searching = searching, currentIndex = ui?.sourceIndex, failed = ui?.failed == true,
+            onPick = { begin(it) }, onClose = { showSources = false }, modifier = Modifier.align(Alignment.Center),
+        )
+    }
+}
+
+@Composable
+private fun Loading(title: String, message: String, failed: Boolean) {
+    val t = rememberInfiniteTransition()
+    val s by t.animateFloat(0.94f, 1.06f, infiniteRepeatable(tween(2200), RepeatMode.Reverse))
+    val a by t.animateFloat(0.55f, 1f, infiniteRepeatable(tween(2200), RepeatMode.Reverse))
+    Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Txt(title, T.display(Color.White.copy(alpha = if (failed) 0.6f else a)), Modifier.scale(if (failed) 1f else s), maxLines = 2)
+        Spacer(Modifier.height(18.dp))
+        Txt(message, T.body(K.muted))
+    }
+}
+
+@Composable
+private fun Controls(
+    title: String, playing: Boolean, position: Long, duration: Long, buffered: Long, info: String,
+    onBack: () -> Unit, onToggle: () -> Unit, onSeekBy: (Long) -> Unit, onSeek: (Long) -> Unit, onSources: () -> Unit, onTracks: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent))))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(190.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            GlassButton(Ic.BACK, onBack)
+            Column(Modifier.weight(1f)) { Txt(title, T.heading(), maxLines = 1); if (info.isNotBlank()) Txt(info, T.tiny()) }
+            GlassButton(Ic.LIST, onSources)
+            GlassButton(Ic.CC, onTracks)
+        }
+        Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(34.dp), verticalAlignment = Alignment.CenterVertically) {
+            Pressable(onClick = { onSeekBy(-10_000) }) { Icon(Ic.REWIND, K.text, 34.dp) }
+            Pressable(onClick = onToggle) { Box(Modifier.size(74.dp).glass(CircleShape, 1f), contentAlignment = Alignment.Center) { Icon(if (playing) Ic.PAUSE else Ic.PLAY, K.text, 32.dp) } }
+            Pressable(onClick = { onSeekBy(10_000) }) { Icon(Ic.FORWARD, K.text, 34.dp) }
+        }
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 26.dp)) {
+            SeekBar(position, duration, buffered, onSeek)
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Txt(Clock.clock(position / 1000), T.small(K.text)); Txt(if (duration > 0) "-" + Clock.clock((duration - position) / 1000) else "", T.small(K.text))
+            }
+        }
+    }
+}
+
+/** The bar sits in its own row above the time labels, never behind the buttons; dragging shows where you will land before you let go. */
+@Composable
+private fun SeekBar(position: Long, duration: Long, buffered: Long, onSeek: (Long) -> Unit) {
+    var drag by remember { mutableStateOf<Float?>(null) }
+    var widthPx by remember { mutableIntStateOf(1) }
+    val frac = drag ?: if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    val buf = if (duration > 0) (buffered.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    Box(
+        Modifier.fillMaxWidth().height(30.dp)
+            .pointerInput(duration) {
+                detectTapGestures { o -> if (duration > 0) onSeek((o.x / size.width * duration).toLong()) }
+            }
+            .pointerInput(duration) {
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> drag = (o.x / size.width).coerceIn(0f, 1f) },
+                    onDragEnd = { drag?.let { f -> if (duration > 0) onSeek((f * duration).toLong()) }; drag = null },
+                    onDragCancel = { drag = null },
+                ) { change, amount -> change.consume(); drag = ((drag ?: 0f) + amount / size.width).coerceIn(0f, 1f) }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x40FFFFFF)).onSizeChanged { widthPx = it.width }) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(buf).background(Color(0x55FFFFFF)))
+            Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(Color.White))
+        }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        Box(Modifier.offset(x = with(density) { (widthPx * frac).toDp() } - 7.dp).size(14.dp).clip(CircleShape).background(Color.White))
+    }
+}
+
+@Composable
+private fun TracksPanel(audio: List<app.kinora.player.TrackInfo>, subs: List<app.kinora.player.TrackInfo>, onAudio: (String) -> Unit, onSub: (String?) -> Unit, onClose: () -> Unit, modifier: Modifier) {
+    Column(modifier.width(300.dp).glass(RoundedCornerShape(22.dp), 1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (audio.isNotEmpty()) {
+            Txt("AUDIO", T.tiny(), Modifier.padding(bottom = 4.dp))
+            for (t in audio) TrackRow(t.label, t.selected) { onAudio(t.id) }
+            Spacer(Modifier.height(10.dp))
+        }
+        Txt("SUBTITLES", T.tiny(), Modifier.padding(bottom = 4.dp))
+        TrackRow("Off", subs.none { it.selected }) { onSub(null) }
+        for (t in subs) TrackRow(t.label, t.selected) { onSub(t.id) }
+        if (subs.isEmpty()) Txt("No subtitles in this file", T.small(), Modifier.padding(top = 4.dp))
+        Spacer(Modifier.height(6.dp))
+        Pressable(onClick = onClose) { Txt("Close", T.small(K.accent)) }
+    }
+}
+
+@Composable
+private fun TrackRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Pressable(Modifier.fillMaxWidth(), lift = 1.01f, onClick = onClick) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (selected) Color(0x26FFFFFF) else Color.Transparent).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt(label, T.body(), Modifier.weight(1f), maxLines = 1)
+            if (selected) Icon(Ic.CHECK, K.accent, 16.dp)
+        }
+    }
+}
+
+@Composable
+private fun SourceSheet(ranked: List<Ranked>, searching: Boolean, currentIndex: Int?, failed: Boolean, onPick: (Ranked) -> Unit, onClose: () -> Unit, modifier: Modifier) {
+    Column(modifier.width(560.dp).fillMaxHeight(0.78f).glass(RoundedCornerShape(28.dp), 1f).padding(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Txt(if (failed) "None of the sources worked" else "Sources", T.title())
+                Txt(if (searching) "Still searching ... ${ranked.size} found" else "${ranked.size} found, best first", T.small())
+            }
+            Pressable(onClick = onClose) { Icon(Ic.CLOSE, K.text, 22.dp) }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (ranked.isEmpty()) Empty(if (searching) "Looking for sources ..." else "No sources were found for this title.")
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(ranked) { i, r ->
+                val i2 = r.info
+                val badges = listOfNotNull(
+                    if (i2.height > 0) (if (i2.height >= 2160) "4K" else "${i2.height}p") else null,
+                    i2.codec.name.takeIf { it != "OTHER" },
+                    when (i2.hdr) { Hdr.DOLBY_VISION -> "Dolby Vision"; Hdr.HDR10_PLUS -> "HDR10+"; Hdr.HDR10 -> "HDR"; else -> null },
+                    i2.audio.firstOrNull()?.name?.replace('_', '-'),
+                    i2.sizeBytes?.let { gb(it) },
+                    if (i2.kind == SourceKind.TORRENT) "torrent" else null,
+                )
+                Pressable(Modifier.fillMaxWidth(), lift = 1.01f, onClick = { if (r.playable) onPick(r) }) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (i == currentIndex) Color(0x26FFFFFF) else Color(0x14FFFFFF)).padding(14.dp)) {
+                        Txt(badges.joinToString("  ·  "), T.heading(if (r.playable) K.text else K.faint))
+                        Txt(i2.stream.addonName + (i2.stream.name?.let { "  —  " + it.replace('\n', ' ') } ?: ""), T.small(), Modifier.padding(top = 2.dp), maxLines = 1)
+                        if (!r.playable) Txt(r.notes.firstOrNull() ?: "cannot play here", T.small(K.danger), Modifier.padding(top = 2.dp))
+                        else if (r.notes.isNotEmpty()) Txt(r.notes.first(), T.small(K.faint), Modifier.padding(top = 2.dp), maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun gb(bytes: Long): String {
+    val tenths = bytes / 100_000_000
+    return "${tenths / 10}.${tenths % 10} GB"
+}

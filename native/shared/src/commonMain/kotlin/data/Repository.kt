@@ -3,7 +3,6 @@ package app.kinora.data
 import app.kinora.core.Addon
 import app.kinora.core.AddonManifest
 import app.kinora.core.AddonProtocol
-import app.kinora.core.Catalog
 import app.kinora.core.CatalogRef
 import app.kinora.core.Json
 import app.kinora.core.Meta
@@ -13,8 +12,6 @@ import app.kinora.core.Ranked
 import app.kinora.core.Stream
 import app.kinora.core.StreamRanking
 import app.kinora.core.UserData
-import app.kinora.core.asObj
-import app.kinora.core.str
 import app.kinora.core.strList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -234,13 +231,13 @@ class KinoraRepository(private val svc: PlatformServices, val supabase: Supabase
     }
 
     private suspend fun pushNow() {
-        try { supabase.pushProfile(profileName.value, avatar.value, _user.value) } catch (_: Exception) { /* offline: the next change retries */ }
+        try { supabase.pushProfile(profileName.value, avatar.value, _user.value) } catch (e: Exception) { /* offline: the next change retries */ }
     }
 
     /** pull the account's data, merge it with this device's, keep and upload the result */
     suspend fun sync() {
         if (supabase.session.value == null) return
-        val cloud = try { supabase.fetchProfile() } catch (_: Exception) { null } ?: return
+        val cloud = try { supabase.fetchProfile() } catch (e: Exception) { null } ?: return
         _user.value = UserData.merge(_user.value, cloud.data)
         if (profileName.value.isBlank() && cloud.name.isNotBlank()) { profileName.value = cloud.name; store.put("name", cloud.name) }
         avatar.value = cloud.avatar.also { store.put("avatar", it.toString()) }
@@ -258,9 +255,4 @@ class KinoraRepository(private val svc: PlatformServices, val supabase: Supabase
         supabase.signOut()
         _addons.update { l -> l.filter { !it.private } }
     }
-
-    @Suppress("unused")
-    private fun catalogLabel(c: Catalog) = c.name
-    @Suppress("unused")
-    private fun unusedAsObj(x: Any?) = x.asObj() to x.str()
 }

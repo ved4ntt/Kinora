@@ -1,0 +1,223 @@
+package app.kinora.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import app.kinora.core.Addon
+import app.kinora.data.KinoraRepository
+import app.kinora.data.PlatformServices
+import app.kinora.data.Prefs
+import kotlinx.coroutines.launch
+
+@Composable
+fun KSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    val x by animateDpAsState(if (on) 22.dp else 2.dp)
+    val c by animateColorAsState(if (on) K.accent else Color(0x33FFFFFF))
+    Pressable(lift = 1f, onClick = { onChange(!on) }) {
+        Box(Modifier.width(50.dp).height(30.dp).clip(RoundedCornerShape(100.dp)).background(c)) {
+            Box(Modifier.offset(x = x, y = 2.dp).size(26.dp).clip(CircleShape).background(Color.White))
+        }
+    }
+}
+
+@Composable
+private fun Group(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.padding(bottom = 22.dp)) {
+        Txt(title, T.tiny(K.muted), Modifier.padding(start = 6.dp, bottom = 8.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0x14FFFFFF)).padding(horizontal = 18.dp, vertical = 6.dp)) { content() }
+    }
+}
+
+@Composable
+private fun SettingRow(title: String, subtitle: String? = null, trailing: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Txt(title, T.body())
+            if (subtitle != null) Txt(subtitle, T.small(), Modifier.padding(top = 2.dp))
+        }
+        trailing()
+    }
+}
+
+@Composable
+private fun Choice(options: List<Pair<String, Int>>, selected: Int, onPick: (Int) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for ((label, v) in options) {
+            val on = v == selected
+            Pressable(onClick = { onPick(v) }) {
+                Box(Modifier.clip(RoundedCornerShape(100.dp)).background(if (on) Color(0xFFF4F2EE) else Color(0x1FFFFFFF)).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Txt(label, T.small(if (on) K.bg else K.text))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, wide: Boolean, onSignIn: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val session by repo.supabase.session.collectAsState()
+    val name by repo.profileName.collectAsState()
+    val addons by repo.addons.collectAsState()
+    var height by remember { mutableStateOf(prefs.preferredHeight) }
+    var minH by remember { mutableStateOf(prefs.minHeight) }
+    var hdr by remember { mutableStateOf(prefs.preferHdr) }
+    var cam by remember { mutableStateOf(prefs.allowCam) }
+    var auto by remember { mutableStateOf(prefs.autoPlay) }
+    var link by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    var editName by remember(name) { mutableStateOf(name) }
+    val pad = if (wide) 40.dp else 18.dp
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pad, end = pad, top = if (wide) 96.dp else 58.dp, bottom = 150.dp)) {
+        item { Txt("Settings", T.display(), Modifier.padding(bottom = 20.dp)) }
+        item {
+            Group("ACCOUNT") {
+                if (session == null) {
+                    SettingRow("Sign in", "Sync your library, history and add-ons across devices") { PrimaryButton("Sign in", Modifier.width(120.dp), onClick = onSignIn) }
+                } else {
+                    SettingRow("Name", session?.email) {
+                        BasicTextField(editName, { editName = it }, Modifier.width(150.dp), singleLine = true, textStyle = T.body(), cursorBrush = SolidColor(K.accent))
+                    }
+                    SettingRow("Save name") { Pressable(onClick = { repo.setProfile(editName.trim(), repo.avatar.value) }) { Txt("Save", T.body(K.accent)) } }
+                    SettingRow("Sync now", "Merge this device with your account") { Pressable(onClick = { scope.launch { repo.sync(); message = "Synced" } }) { Txt("Sync", T.body(K.accent)) } }
+                    SettingRow("Sign out") { Pressable(onClick = { repo.signOut() }) { Txt("Sign out", T.body(K.danger)) } }
+                }
+            }
+        }
+        item {
+            Group("PLAYBACK") {
+                SettingRow("Preferred quality", "Used to pick the source automatically") {
+                    Choice(listOf("720p" to 720, "1080p" to 1080, "4K" to 2160), height) { height = it; prefs.preferredHeight = it }
+                }
+                SettingRow("Lowest quality to auto-play", "Anything below is only used if nothing better exists") {
+                    Choice(listOf("480p" to 480, "720p" to 720, "1080p" to 1080), minH) { minH = it; prefs.minHeight = it }
+                }
+                SettingRow("Prefer HDR sources", "Only ranks higher when this screen can show it") { KSwitch(hdr) { hdr = it; prefs.preferHdr = it } }
+                SettingRow("Start playing automatically", "Off: always choose the source yourself") { KSwitch(auto) { auto = it; prefs.autoPlay = it } }
+                SettingRow("Show camera recordings", "Cam / telesync sources are hidden by default") { KSwitch(cam) { cam = it; prefs.allowCam = it } }
+            }
+        }
+        item {
+            Group("SOURCES AND ADD-ONS") {
+                for (a in addons) AddonRow(a) { repo.removeAddon(a.url) }
+                SettingRow("Add an add-on", message ?: "Paste a link that starts with https:// or stremio://") {}
+                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(100.dp)).background(Color(0x1FFFFFFF)).padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
+                        if (link.isEmpty()) Txt("Add-on link", T.body(K.faint))
+                        BasicTextField(link, { link = it }, Modifier.fillMaxWidth(), singleLine = true, textStyle = T.body(), cursorBrush = SolidColor(K.accent))
+                    }
+                    PrimaryButton("Add", Modifier.width(96.dp)) {
+                        scope.launch {
+                            message = try { repo.installAddon(link); link = ""; "Added" } catch (e: IllegalArgumentException) { e.message } catch (e: Exception) { "Could not add it" }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Group("ABOUT") {
+                SettingRow("Kinora", "Version ${svc.appVersion}  ·  ${svc.platform.name.lowercase()}") {}
+                SettingRow("Open source licences", "Third-party components used by this app") { Pressable(onClick = { svc.openUrl("https://github.com/ved4ntt/Kinora/blob/main/native/docs/LICENSES.md") }) { Txt("View", T.body(K.accent)) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddonRow(a: Addon, onRemove: () -> Unit) {
+    SettingRow(a.name, buildString {
+        append("v").append(a.manifest.version)
+        append("  ·  ").append(a.manifest.catalogs.size).append(" rows")
+        if (a.private) append("  ·  private") else if (a.builtIn) append("  ·  built in")
+    }) {
+        if (!a.builtIn) Pressable(onClick = onRemove) { Txt("Remove", T.small(K.danger)) }
+    }
+}
+
+@Composable
+fun AuthScreen(repo: KinoraRepository, svc: PlatformServices, onDone: () -> Unit, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var signUp by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(Modifier.width(380.dp).glass(RoundedCornerShape(28.dp), 1f).padding(26.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Txt(if (signUp) "Create your account" else "Welcome back", T.title())
+            Txt("One account keeps your library, history and add-ons in sync.", T.small())
+            Spacer(Modifier.height(4.dp))
+            if (signUp) Field("Name", name, false) { name = it }
+            Field("Email", email, false) { email = it }
+            Field("Password", pass, true) { pass = it }
+            if (error != null) Txt(error.orEmpty(), T.small(K.danger))
+            PrimaryButton(if (busy) "Please wait ..." else if (signUp) "Create account" else "Sign in") {
+                if (busy) return@PrimaryButton
+                busy = true; error = null
+                scope.launch {
+                    try {
+                        if (signUp) {
+                            val s = repo.supabase.signUp(email, pass, name)
+                            if (s == null) error = "Check your e-mail to confirm the account, then sign in." else { repo.setProfile(name, 0); repo.sync(); repo.loadAddons(); onDone() }
+                        } else {
+                            repo.supabase.signIn(email, pass); repo.sync(); repo.loadAddons(); onDone()
+                        }
+                    } catch (e: Exception) { error = e.message ?: "Something went wrong" }
+                    busy = false
+                }
+            }
+            if (svc.supportsGoogleSignIn) Pressable(onClick = { svc.openUrl(repo.supabase.googleUrl()) }) {
+                Box(Modifier.fillMaxWidth().height(50.dp).glass(RoundedCornerShape(100.dp), 0.8f, blur = 14.dp), contentAlignment = Alignment.Center) { Txt("Continue with Google", T.body()) }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Pressable(onClick = { signUp = !signUp; error = null }) { Txt(if (signUp) "I have an account" else "Create an account", T.small(K.accent)) }
+                Pressable(onClick = onBack) { Txt("Not now", T.small()) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Field(label: String, value: String, secret: Boolean, onChange: (String) -> Unit) {
+    Box(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(100.dp)).background(Color(0x1FFFFFFF)).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterStart) {
+        if (value.isEmpty()) Txt(label, T.body(K.faint))
+        BasicTextField(
+            value, onChange, Modifier.fillMaxWidth(), singleLine = true, textStyle = T.body(), cursorBrush = SolidColor(K.accent),
+            visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        )
+    }
+}
