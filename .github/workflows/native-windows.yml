@@ -1,0 +1,66 @@
+name: Native Windows (Kotlin)
+
+# The Kotlin / Compose Multiplatform Windows app with libmpv. Does not touch the existing Electron release pipeline.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['native/**', 'assets/kinora-source.png', '.github/workflows/native-windows.yml']
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+
+      - name: Icons, logo mark and fonts from assets/kinora-source.png
+        shell: bash
+        run: |
+          pip install pillow numpy fonttools
+          python native/tools/prepare_assets.py
+
+      # libmpv must be an LGPL build (the default GPL builds would force Kinora to be GPL). zhongfly/mpv-winbuild publishes one as
+      # mpv-dev-lgpl-x86_64-*.7z. It is shipped as a separate, replaceable DLL next to the app. See native/docs/LICENSES.md.
+      # Releases there are deleted after a while: for a permanent build, mirror the archive into a release of your own repo and change the URL.
+      - name: libmpv (LGPL build)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $rel = Invoke-RestMethod https://api.github.com/repos/zhongfly/mpv-winbuild/releases/latest -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }
+          $asset = $rel.assets | Where-Object { $_.name -match '^mpv-dev-lgpl-x86_64-\d' } | Select-Object -First 1
+          if (-not $asset) { throw "no LGPL libmpv archive in release $($rel.tag_name)" }
+          Invoke-WebRequest $asset.browser_download_url -OutFile mpv-dev.7z
+          Write-Host "libmpv archive: $($asset.name)  sha256: $((Get-FileHash mpv-dev.7z).Hash)"
+          7z x mpv-dev.7z -ompv-dev | Out-Null
+          $dll = Get-ChildItem mpv-dev -Recurse -Filter 'libmpv-2.dll' | Select-Object -First 1
+          if (-not $dll) { throw "libmpv-2.dll not found in the archive" }
+          $dest = 'native/desktopApp/resources/windows-x64'
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          Copy-Item $dll.FullName $dest
+          Invoke-WebRequest https://raw.githubusercontent.com/mpv-player/mpv/master/LICENSE.LGPL -OutFile "$dest/LICENSE.mpv-LGPL.txt"
+          "Source of this libmpv build: https://github.com/zhongfly/mpv-winbuild (release $($rel.tag_name)). Replace libmpv-2.dll with any compatible LGPL build." | Out-File "$dest/libmpv-SOURCE.txt"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.3' }
+
+      - name: Build the app
+        run: gradle -p native :desktopApp:createDistributable -Pkinora.versionName=2.0.${{ github.run_number }}
+
+      - name: Portable zip
+        shell: pwsh
+        run: Compress-Archive -Path native/desktopApp/build/compose/binaries/main/app/Kinora -DestinationPath Kinora-windows-portable.zip
+
+      - name: Installer (best effort, needs WiX on the runner)
+        continue-on-error: true
+        run: gradle -p native :desktopApp:packageMsi -Pkinora.versionName=2.0.${{ github.run_number }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kinora-native-windows
+          path: |
+            Kinora-windows-portable.zip
+            native/desktopApp/build/compose/binaries/main/msi/*.msi
