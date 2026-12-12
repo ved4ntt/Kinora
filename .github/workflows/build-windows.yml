@@ -16,6 +16,9 @@ jobs:
         with:
           node-version: 20
       - run: npm install
+      # The Kinora logo files (www/logo.png, favicon, build/icon.png for the .exe icon) are made from assets/kinora-source.png on every build.
+      # Without this step the app and the installer show the old K, because logo.png is not stored in the repository.
+      - run: npm i --no-save sharp && node scripts/make-brand.mjs
       # mpv for the optional mpv video engine (Settings > Playback > Video engine). Only mpv.exe and its one DLL are shipped.
       # If the download ever fails, the app is built without it: the built-in engine keeps working and the switch says mpv is not available.
       - name: Fetch mpv

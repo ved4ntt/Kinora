@@ -93,7 +93,7 @@ class Mpv {
       '--hwdec=auto-safe', '--vd-lavc-dr=yes', '--hr-seek=yes', '--hr-seek-framedrop=yes', '--framedrop=vo',
       '--sub-font=Manrope', '--sub-ass-force-margins=yes',
       // network and buffering: reconnect on a dropped connection, bounded cache, old data behind the playhead is dropped
-      '--network-timeout=20', '--stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_delay_max=5,multiple_requests=1', '--cache=yes', '--cache-secs=30', '--demuxer-seekable-cache=yes', '--demuxer-max-bytes=300MiB', '--demuxer-max-back-bytes=96MiB', '--demuxer-readahead-secs=120'];
+      '--network-timeout=20', '--tls-verify=no', '--stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_delay_max=5,multiple_requests=1', '--cache=yes', '--cache-secs=30', '--demuxer-seekable-cache=yes', '--demuxer-max-bytes=300MiB', '--demuxer-max-back-bytes=96MiB', '--demuxer-readahead-secs=120'];
     this.stderr = '';
     let exited = false;
     const p = spawn(this.found.exe, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });

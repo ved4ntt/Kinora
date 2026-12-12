@@ -239,6 +239,8 @@ object AddonProtocol {
             val hints = s.at("behaviorHints")
             val headers = LinkedHashMap<String, String>()
             for ((k, v) in hints.at("proxyHeaders").at("request").asObj()) v.str()?.let { headers[k] = it }
+            val respHeaders = LinkedHashMap<String, String>()
+            for ((k, v) in hints.at("proxyHeaders").at("response").asObj()) v.str()?.let { respHeaders[k] = it }
             val subs = s.at("subtitles").asArr().mapNotNull { x ->
                 val u = x.at("url").str() ?: return@mapNotNull null
                 SubtitleRef(x.at("id").str(), u, x.at("lang").str() ?: "und")
@@ -251,7 +253,7 @@ object AddonProtocol {
                 filename = hints.at("filename").str(),
                 videoSize = hints.at("videoSize").long(),
                 requestHeaders = headers, subtitles = subs,
-                addonId = addon.id, addonName = addon.name,
+                addonId = addon.id, addonName = addon.name, responseHeaders = respHeaders,
             )
         }
 

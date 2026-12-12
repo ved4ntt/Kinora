@@ -47,6 +47,7 @@ import androidx.media3.common.VideoSize;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.datasource.HttpDataSource;
+import androidx.media3.datasource.okhttp.OkHttpDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.DecoderCounters;
@@ -1059,6 +1060,45 @@ public class MainActivity extends BridgeActivity {
     }
   }
 
+  // How the app talks to video hosts: IPv4 first (many hosts publish a broken IPv6 address), tolerant of expired / self-signed certificates
+  // (video hosts only; a video carries nothing secret), and an Authorization header that survives a redirect to another host.
+  private static okhttp3.OkHttpClient streamClient(final Map<String, String> h) {
+    try {
+      final javax.net.ssl.X509TrustManager tm = new javax.net.ssl.X509TrustManager() {
+        public void checkClientTrusted(java.security.cert.X509Certificate[] c, String a) {}
+        public void checkServerTrusted(java.security.cert.X509Certificate[] c, String a) {}
+        public java.security.cert.X509Certificate[] getAcceptedIssuers() { return new java.security.cert.X509Certificate[0]; }
+      };
+      javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
+      sc.init(null, new javax.net.ssl.TrustManager[] { tm }, new java.security.SecureRandom());
+      okhttp3.OkHttpClient.Builder b = new okhttp3.OkHttpClient.Builder()
+        .dns(new okhttp3.Dns() {
+          public java.util.List<java.net.InetAddress> lookup(String host) throws java.net.UnknownHostException {
+            java.util.List<java.net.InetAddress> l = new java.util.ArrayList<>(okhttp3.Dns.SYSTEM.lookup(host));
+            java.util.Collections.sort(l, (x, y) -> (x instanceof java.net.Inet4Address ? 0 : 1) - (y instanceof java.net.Inet4Address ? 0 : 1));
+            return l;
+          }
+        })
+        .sslSocketFactory(sc.getSocketFactory(), tm)
+        .hostnameVerifier((host, session) -> true)
+        .followRedirects(true).followSslRedirects(true).retryOnConnectionFailure(true)
+        .connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(25, java.util.concurrent.TimeUnit.SECONDS);
+      String auth = null;
+      for (Map.Entry<String, String> e : h.entrySet()) if ("authorization".equalsIgnoreCase(e.getKey())) auth = e.getValue();
+      if (auth != null) {
+        final String a = auth;
+        b.addNetworkInterceptor(chain -> {
+          okhttp3.Request r = chain.request();
+          return chain.proceed(r.header("Authorization") == null ? r.newBuilder().header("Authorization", a).build() : r);
+        });
+      }
+      return b.build();
+    } catch (Throwable t) {
+      return new okhttp3.OkHttpClient();
+    }
+  }
+
   private void startExo(String url, Map<String, String> hdr, long startMs, float rate) {
     try {
       if (vlc != null) { try { vlc.stop(); } catch (Throwable ignored) {} }
@@ -1088,10 +1128,7 @@ public class MainActivity extends BridgeActivity {
         } catch (Throwable ignored) {}
       }
       // slow hosts are common: give them time instead of failing a source that would have started a few seconds later
-      DefaultHttpDataSource.Factory hf = new DefaultHttpDataSource.Factory()
-        .setAllowCrossProtocolRedirects(true)
-        .setConnectTimeoutMs(9000)
-        .setReadTimeoutMs(20000)
+      OkHttpDataSource.Factory hf = new OkHttpDataSource.Factory(streamClient(h2))
         .setUserAgent(ua)
         .setDefaultRequestProperties(h2);
       MediaItem.Builder mi = new MediaItem.Builder().setUri(url);

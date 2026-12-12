@@ -24,20 +24,24 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import androidx.media3.extractor.ts.TsExtractor
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import app.kinora.core.Engine
+import app.kinora.core.MediaKind
+import app.kinora.core.MimeSniff
 import app.kinora.core.Subtitles
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
-import okhttp3.OkHttpClient
-import java.util.concurrent.TimeUnit
 
 /**
- * Android's primary engine: Media3 / ExoPlayer. Hardware decoding through MediaCodec, system HDR and Dolby output, HLS / DASH / progressive,
- * decoder fallback switched on (if the preferred decoder fails, the next one is tried before giving up), and the request headers an
- * add-on asks for are sent with every request, including range requests while seeking.
+ * Android's primary engine: Media3 / ExoPlayer. Hardware decoding through MediaCodec (with decoder fallback and asynchronous queueing on),
+ * system HDR and Dolby output, HLS / DASH / progressive. The network layer is [PlaybackNetwork] (IPv4 first, tolerant of bad certificates on
+ * video hosts, Authorization kept across redirects), the link's real type is found out before opening it, and the request headers an
+ * add-on asks for travel with every request, including the range requests used for seeking.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class Media3Engine(private val ctx: Context) : PlayerEngine {
@@ -47,8 +51,7 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
 
     private val main = Handler(Looper.getMainLooper())
     private var player by mutableStateOf<ExoPlayer?>(null)
-    private var released = false
-    private var firstFrame = false
+    @Volatile private var released = false
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -67,35 +70,48 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
     }
 
     override fun load(request: MediaRequest) {
-        main.post {
-            if (released) return@post
-            val client = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).retryOnConnectionFailure(true).build()
-            val http = OkHttpDataSource.Factory(client).setDefaultRequestProperties(request.headers)
-            val renderers = DefaultRenderersFactory(ctx)
-                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
-                .setEnableDecoderFallback(true)
-            val load = DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 90_000, 2_500, 5_000).setPrioritizeTimeOverSizeThresholds(true).build()
-            val p = ExoPlayer.Builder(ctx, renderers)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(ctx).setDataSourceFactory(http))
-                .setLoadControl(load)
-                .setHandleAudioBecomingNoisy(true)
+        _state.value = PlayerState(status = PlayStatus.LOADING)
+        Thread {
+            // a link that does not say what it is (no .m3u8 / .mpd / file extension) is asked, off the main thread
+            var kind = MimeSniff.resolve(null, emptyMap(), request.url)
+            if (kind == MediaKind.UNKNOWN) kind = PlaybackNetwork.probe(request.url, request.headers)
+            main.post { start(request, kind) }
+        }.also { it.isDaemon = true }.start()
+    }
+
+    private fun start(request: MediaRequest, kind: MediaKind) {
+        if (released) return
+        val http = OkHttpDataSource.Factory(PlaybackNetwork.clientFor(request.headers)).setDefaultRequestProperties(request.headers)
+        val extractors = DefaultExtractorsFactory()
+            .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS)
+            .setTsExtractorTimestampSearchBytes(1500 * TsExtractor.TS_PACKET_SIZE)
+            .setConstantBitrateSeekingEnabled(true)
+        val renderers = DefaultRenderersFactory(ctx)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+            .setEnableDecoderFallback(true)
+            .forceEnableMediaCodecAsynchronousQueueing()
+        val load = DefaultLoadControl.Builder().setBufferDurationsMs(25_000, 120_000, 2_500, 5_000).setPrioritizeTimeOverSizeThresholds(true).build()
+        val p = ExoPlayer.Builder(ctx, renderers)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(ctx, extractors).setDataSourceFactory(http))
+            .setLoadControl(load)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+        p.addListener(listener)
+        val subs = request.subtitles.map {
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(it.url))
+                .setMimeType(Subtitles.mimeType(Subtitles.sniff(it.url)))
+                .setLanguage(Subtitles.normalizeLang(it.lang))
+                .setLabel(Subtitles.languageName(it.lang))
                 .build()
-            p.addListener(listener)
-            val subs = request.subtitles.map {
-                MediaItem.SubtitleConfiguration.Builder(Uri.parse(it.url))
-                    .setMimeType(Subtitles.mimeType(Subtitles.sniff(it.url)))
-                    .setLanguage(Subtitles.normalizeLang(it.lang))
-                    .setLabel(Subtitles.languageName(it.lang))
-                    .build()
-            }
-            val item = MediaItem.Builder().setUri(Uri.parse(request.url)).setSubtitleConfigurations(subs).build()
-            _state.value = PlayerState(status = PlayStatus.LOADING)
-            p.setMediaItem(item, request.startMs)
-            p.prepare()
-            p.playWhenReady = true
-            player = p
-            main.post(ticker)
         }
+        val item = MediaItem.Builder().setUri(Uri.parse(request.url)).setSubtitleConfigurations(subs)
+            .apply { MimeSniff.mimeFor(kind)?.let { setMimeType(it) } }
+            .build()
+        p.setMediaItem(item, request.startMs)
+        p.prepare()
+        p.playWhenReady = true
+        player = p
+        main.post(ticker)
     }
 
     private val listener = object : Player.Listener {
@@ -109,11 +125,10 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
             _state.update { it.copy(status = st) }
         }
 
-        override fun onRenderedFirstFrame() { firstFrame = true; _state.update { it.copy(firstFrame = true) } }
+        override fun onRenderedFirstFrame() { _state.update { it.copy(firstFrame = true) } }
 
         override fun onVideoSizeChanged(size: VideoSize) {
-            val f = player?.videoFormat
-            val codec = f?.sampleMimeType?.substringAfter('/')?.uppercase().orEmpty()
+            val codec = player?.videoFormat?.sampleMimeType?.substringAfter('/')?.uppercase().orEmpty()
             _state.update { it.copy(videoInfo = "${size.width}x${size.height} $codec".trim()) }
         }
 
@@ -128,8 +143,11 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            val http = generateSequence<Throwable>(error) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
-            _state.update { it.copy(status = PlayStatus.ERROR, error = PlayerError("${error.errorCodeName}: ${error.message}", http)) }
+            val chain = generateSequence<Throwable>(error) { it.cause }
+            val http = chain.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
+            val type = chain.filterIsInstance<HttpDataSource.InvalidContentTypeException>().firstOrNull()?.contentType
+            val detail = if (type != null) "the server sent $type instead of a video" else error.message
+            _state.update { it.copy(status = PlayStatus.ERROR, error = PlayerError("${error.errorCodeName}: $detail", http)) }
         }
     }
 
@@ -140,10 +158,10 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
 
     private fun override(id: String, type: Int) {
         val p = player ?: return
-        val (gi, ti) = id.drop(1).split(':').map { it.toIntOrNull() ?: return }.let { it[0] to it[1] }
-        val group = p.currentTracks.groups.getOrNull(gi)?.takeIf { it.type == type } ?: return
+        val parts = id.drop(1).split(':').map { it.toIntOrNull() ?: return }
+        val group = p.currentTracks.groups.getOrNull(parts[0])?.takeIf { it.type == type } ?: return
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, false)
-            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, ti)).build()
+            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, parts[1])).build()
     }
 
     override fun selectAudio(id: String) { main.post { override(id, C.TRACK_TYPE_AUDIO) } }

@@ -40,14 +40,16 @@ object StreamUrl {
 
     /**
      * Request headers for one attempt.
-     * ORIGINAL: exactly what the add-on asked for (proxyHeaders) and nothing more.
-     * BROWSER: looks like a normal browser tab on the same site. MINIMAL: only a plain app user agent.
+     * ORIGINAL: what the add-on asked for (proxyHeaders) plus a normal browser User-Agent. Many hosts answer 403 / 428 to the default
+     * user agent of a player library, so this is the first thing every request sends.
+     * BROWSER: also looks like a tab of the same site (Referer, Accept, language). MINIMAL: only a plain app user agent, for hosts that
+     * refuse browser user agents (the reverse problem, answered with 403 / 428).
      * Headers the add-on asked for always win over the generated ones.
      */
     fun headers(variant: HeaderVariant, url: String, requested: Map<String, String>): Map<String, String> {
         val h = LinkedHashMap<String, String>()
         when (variant) {
-            HeaderVariant.ORIGINAL -> {}
+            HeaderVariant.ORIGINAL -> h["User-Agent"] = BROWSER_UA
             HeaderVariant.BROWSER -> {
                 h["User-Agent"] = BROWSER_UA
                 h["Accept"] = "*/*"

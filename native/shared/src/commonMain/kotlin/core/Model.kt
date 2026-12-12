@@ -107,6 +107,8 @@ data class Stream(
     val subtitles: List<SubtitleRef>,
     val addonId: String,
     val addonName: String,
+    /** behaviorHints.proxyHeaders.response: headers the add-on says the answer should be treated as having (for example a corrected Content-Type) */
+    val responseHeaders: Map<String, String> = emptyMap(),
 ) {
     /** all the text a source puts in a stream, used for quality / codec detection */
     val label: String get() = listOfNotNull(name, title, description, filename).joinToString("\n")

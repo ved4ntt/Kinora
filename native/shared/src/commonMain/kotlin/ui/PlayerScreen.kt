@@ -101,6 +101,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         if (controller == null) StreamRanking.autoPick(repo.rank(streams, prefs.rankPrefs(), null), prefs.rankPrefs())?.let { begin(it) }
     }
     DisposableEffect(Unit) { onDispose { controller?.release() } }
+    DisposableEffect(Unit) { svc.setPlayerLandscape(true); onDispose { svc.setPlayerLandscape(false) } }
 
     var activity by remember { mutableIntStateOf(0) }
     var visible by remember { mutableStateOf(true) }

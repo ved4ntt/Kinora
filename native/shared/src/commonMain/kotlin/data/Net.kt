@@ -50,6 +50,9 @@ interface PlatformServices {
     fun createEngine(engine: Engine): PlayerEngine
     fun openUrl(url: String)
 
+    /** the player screen asks for landscape (Android); other platforms ignore it */
+    fun setPlayerLandscape(on: Boolean) {}
+
     /** Google sign-in opens the browser and comes back through a link (Android). Windows uses e-mail sign-in for now. */
     val supportsGoogleSignIn: Boolean
     fun nowMs(): Long
