@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -83,7 +84,9 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     var controller by remember { mutableStateOf<PlayerController?>(null) }
     var showSources by remember { mutableStateOf(false) }
     var showTracks by remember { mutableStateOf(false) }
-    val ranked = remember(streams) { repo.rank(streams, prefs.rankPrefs(), null) }
+    val rankPrefs = prefs.rankPrefs(Clock.parseRuntime(req.preview.runtime))
+    // a State, not a snapshot: the effect below runs for a long time and must see the sources found AFTER it started
+    val ranked by remember { derivedStateOf { repo.rank(streams, rankPrefs, repo.netMbps.value) } }
 
     fun begin(first: Ranked) {
         controller?.release()
@@ -98,7 +101,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         if (!prefs.autoPlay) { showSources = true; return@LaunchedEffect }
         snapshotFlow { ranked.any { it.playable } }.first { it }
         delay(2_500) // let the other add-ons answer, then take the best of everything found so far
-        if (controller == null) StreamRanking.autoPick(repo.rank(streams, prefs.rankPrefs(), null), prefs.rankPrefs())?.let { begin(it) }
+        if (controller == null) StreamRanking.autoPick(ranked, rankPrefs)?.let { begin(it) }
     }
     DisposableEffect(Unit) { onDispose { controller?.release() } }
     DisposableEffect(Unit) { svc.setPlayerLandscape(true); onDispose { svc.setPlayerLandscape(false) } }

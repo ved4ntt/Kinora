@@ -100,6 +100,7 @@ class MpvEngine : PlayerEngine {
         opt("wid", hwnd.toString())
         opt("vo", "gpu-next"); opt("gpu-api", "d3d11"); opt("gpu-context", "d3d11")
         opt("hwdec", "auto-safe")
+        opt("tls-verify", "no") // video hosts with expired or self-signed certificates still play
         opt("hdr-compute-peak", "yes"); opt("tone-mapping", "bt.2390"); opt("target-colorspace-hint", "yes")
         opt("ao", "wasapi"); opt("audio-channels", "auto-safe"); opt("audio-exclusive", "no")
         opt("cache", "yes"); opt("cache-secs", "120"); opt("demuxer-max-bytes", "300MiB"); opt("demuxer-max-back-bytes", "100MiB")

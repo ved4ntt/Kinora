@@ -3,9 +3,11 @@ package app.kinora.player
 import app.kinora.core.Engine
 import app.kinora.core.FailureKind
 import app.kinora.core.HeaderVariant
+import app.kinora.core.HostMemory
 import app.kinora.core.PlaybackPolicy
 import app.kinora.core.Ranked
 import app.kinora.core.Recovery
+import app.kinora.core.StreamRanking
 import app.kinora.core.StreamUrl
 import app.kinora.core.SubtitleRef
 import app.kinora.data.PlatformServices
@@ -57,6 +59,8 @@ class PlayerController(
     private var collector: Job? = null
     private var watchdog: Job? = null
     private var lastReport = 0L
+    private val hosts = HostMemory(svc.store.get("hostvariants"))
+    private fun hostOf(i: Int) = StreamRanking.hostOf(candidates[i].info.stream.url ?: "")
 
     fun start() {
         if (candidates.isEmpty()) { _ui.update { it.copy(failed = true, notice = "No playable source was found") }; return }
@@ -74,7 +78,7 @@ class PlayerController(
         index = i
         val c = candidates[i]
         planner = PlaybackPolicy.Planner(c.engines)
-        variant = HeaderVariant.ORIGINAL
+        variant = hosts.variantFor(hostOf(i)) ?: HeaderVariant.ORIGINAL // a host that needed a plain user agent last time gets it straight away
         launch(c.engines.first())
     }
 
@@ -101,13 +105,14 @@ class PlayerController(
                 if (st.positionMs > 0 && st.firstFrame) resumeMs = st.positionMs
                 if (st.firstFrame && st.status == PlayStatus.READY && !started) {
                     started = true
+                    if (hosts.record(hostOf(index), variant)) svc.store.put("hostvariants", hosts.toJson())
                     _ui.update { it.copy(started = true, notice = null) }
                 }
                 if (started && (st.positionMs - lastReport >= 10_000 || st.positionMs < lastReport - 1_000)) {
                     lastReport = st.positionMs
                     onProgress(st.positionMs, st.durationMs)
                 }
-                if (st.status == PlayStatus.ERROR) fail(my, PlaybackPolicy.classifyMessage(st.error?.message, st.error?.httpStatus))
+                if (st.status == PlayStatus.ERROR) fail(my, PlaybackPolicy.classifyMessage(st.error?.message, st.error?.httpStatus), st.error?.httpStatus)
             }
         }
         watchdog = scope.launch {
@@ -123,11 +128,11 @@ class PlayerController(
         eng.play()
     }
 
-    private fun fail(my: Int, kind: FailureKind) {
+    private fun fail(my: Int, kind: FailureKind, status: Int? = null) {
         if (my != run) return
         run++ // anything still arriving from the failed attempt is ignored
         if (started) planner = PlaybackPolicy.Planner(candidates[index].engines.ifEmpty { listOfNotNull(current) }) // a stall in the middle gets fresh retries
-        when (val r = planner.next(kind)) {
+        when (val r = planner.next(kind, status)) {
             is Recovery.RetrySame -> scope.launch {
                 _ui.update { it.copy(notice = "Reconnecting ...") }
                 delay(r.delayMs)

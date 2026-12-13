@@ -34,6 +34,11 @@ class AndroidServices(private val ctx: Context) : PlatformServices {
 
     override fun nowMs() = System.currentTimeMillis()
 
+    override fun setPlayerLandscape(on: Boolean) {
+        (ctx as? android.app.Activity)?.requestedOrientation =
+            if (on) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+    }
+
     private val codecs by lazy { MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.filter { !it.isEncoder } }
 
     private fun decoder(mime: String) = codecs.firstOrNull { c -> c.supportedTypes.any { it.equals(mime, true) } && !c.name.startsWith("OMX.google.") && !c.name.startsWith("c2.android.") }

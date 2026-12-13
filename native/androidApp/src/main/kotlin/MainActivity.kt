@@ -18,7 +18,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         link.value = intent?.dataString
-        val services = AndroidServices(applicationContext)
+        val services = AndroidServices(this)
         setContent { KinoraApp(services, link) }
     }
 

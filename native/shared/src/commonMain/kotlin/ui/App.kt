@@ -72,7 +72,7 @@ fun KinoraApp(svc: PlatformServices, deepLink: StateFlow<String?>) {
             val l = link ?: return@LaunchedEffect
             if (supa.completeOAuth(l)) { authOpen = false }
         }
-        LaunchedEffect(Unit) { delay(1_100); splash = false }
+        LaunchedEffect(Unit) { launch { repo.measureNet() }; delay(1_100); splash = false }
 
         PlatformBackHandler(enabled = authOpen || stack.size > 1) { if (authOpen) authOpen = false else stack.removeLastOrNull() }
 

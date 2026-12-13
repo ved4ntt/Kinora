@@ -190,6 +190,27 @@ class KinoraRepository(private val svc: PlatformServices, val supabase: Supabase
 
     // ------------------------------------------------------------------ library, history, sync
 
+    private val tmdb by lazy { TmdbClient(t) }
+
+    /** cast with photos (TMDB); empty when it cannot be found */
+    suspend fun cast(m: MetaPreview): List<TmdbClient.Person> = tmdb.cast(m.id, m.type)
+
+    /** download speed in Mbit/s (last measurement is kept between runs); the ranking uses it so it does not pick a source the connection cannot sustain */
+    val netMbps = MutableStateFlow(store.get("net")?.toDoubleOrNull())
+
+    suspend fun measureNet() {
+        try {
+            val t0 = svc.nowMs()
+            val r = t.request("GET", "https://speed.cloudflare.com/__down?bytes=3000000", emptyMap(), null, 12_000)
+            val secs = (svc.nowMs() - t0) / 1000.0
+            if (r.ok && secs > 0.05 && r.body.length > 500_000) {
+                val mbps = r.body.length * 8.0 / 1e6 / secs * 0.8 // 20% under what the test saw: real streams never get the whole line
+                netMbps.value = mbps
+                store.put("net", mbps.toString())
+            }
+        } catch (e: Exception) { /* keep the last known value */ }
+    }
+
     fun libraryKey(m: MetaPreview) = m.type + m.id
 
     fun toggleLibrary(m: MetaPreview) {

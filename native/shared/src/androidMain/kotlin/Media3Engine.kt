@@ -72,14 +72,15 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
     override fun load(request: MediaRequest) {
         _state.value = PlayerState(status = PlayStatus.LOADING)
         Thread {
-            // a link that does not say what it is (no .m3u8 / .mpd / file extension) is asked, off the main thread
-            var kind = MimeSniff.resolve(null, emptyMap(), request.url)
-            if (kind == MediaKind.UNKNOWN) kind = PlaybackNetwork.probe(request.url, request.headers)
-            main.post { start(request, kind) }
+            // what is it really? The link's text can lie (a ".mpd" that is a plain file) or say nothing (no extension), so the host is asked
+            val byUrl = MimeSniff.resolve(null, emptyMap(), request.url)
+            var kind = byUrl
+            if (byUrl != MediaKind.PROGRESSIVE) PlaybackNetwork.probe(request.url, request.headers).let { if (it != MediaKind.UNKNOWN) kind = it }
+            main.post { start(request, kind, byUrl) }
         }.also { it.isDaemon = true }.start()
     }
 
-    private fun start(request: MediaRequest, kind: MediaKind) {
+    private fun start(request: MediaRequest, kind: MediaKind, urlKind: MediaKind) {
         if (released) return
         val http = OkHttpDataSource.Factory(PlaybackNetwork.clientFor(request.headers)).setDefaultRequestProperties(request.headers)
         val extractors = DefaultExtractorsFactory()
@@ -105,7 +106,12 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
                 .build()
         }
         val item = MediaItem.Builder().setUri(Uri.parse(request.url)).setSubtitleConfigurations(subs)
-            .apply { MimeSniff.mimeFor(kind)?.let { setMimeType(it) } }
+            .apply {
+                // a playlist type is set when known; a plain file whose link looks like a playlist is declared a plain file, otherwise ExoPlayer would
+                // look for a DASH / HLS module ("No suitable media source factory") and fail
+                val mime = MimeSniff.mimeFor(kind) ?: if (kind == MediaKind.PROGRESSIVE && urlKind != MediaKind.PROGRESSIVE) "video/mp4" else null
+                mime?.let { setMimeType(it) }
+            }
             .build()
         p.setMediaItem(item, request.startMs)
         p.prepare()
