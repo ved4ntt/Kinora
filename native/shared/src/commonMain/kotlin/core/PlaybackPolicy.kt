@@ -37,7 +37,7 @@ object PlaybackPolicy {
         status == 404 || status == 410 -> FailureKind.GONE
         status == 416 -> FailureKind.RANGE
         status == 429 -> FailureKind.RATE_LIMITED
-        status in intArrayOf(400, 401, 403, 406, 451) -> FailureKind.REFUSED
+        status in intArrayOf(400, 401, 403, 406, 428, 451) -> FailureKind.REFUSED
         status == 408 || status == 504 || status == 524 -> FailureKind.TIMEOUT
         status >= 500 -> FailureKind.NETWORK
         status in 200..299 && contentType != null && Regex("text/html|application/json", RegexOption.IGNORE_CASE).containsMatchIn(contentType) -> FailureKind.NOT_VIDEO
@@ -78,11 +78,14 @@ object PlaybackPolicy {
         private var rateLimitRetried = false
         val currentEngine: Engine? get() = enginesTried.lastOrNull()
 
-        fun next(kind: FailureKind): Recovery = when (kind) {
+        fun next(kind: FailureKind, httpStatus: Int? = null): Recovery = when (kind) {
             FailureKind.GONE -> Recovery.NextSource("the link no longer exists")
             FailureKind.NOT_VIDEO -> Recovery.NextSource("the server sent a web page instead of a video")
-            FailureKind.REFUSED, FailureKind.RANGE ->
-                variants.removeFirstOrNull()?.let { Recovery.RetryHeaders(it) } ?: Recovery.NextSource("the server refused every request style")
+            FailureKind.REFUSED, FailureKind.RANGE -> {
+                // 428: the host rejects BROWSER user agents (a plain one works), so that is the first thing to try; anything else tries the browser look first
+                if (httpStatus == 428 && variants.remove(HeaderVariant.MINIMAL)) Recovery.RetryHeaders(HeaderVariant.MINIMAL)
+                else variants.removeFirstOrNull()?.let { Recovery.RetryHeaders(it) } ?: Recovery.NextSource("the server refused every request style")
+            }
             FailureKind.RATE_LIMITED ->
                 if (!rateLimitRetried) { rateLimitRetried = true; Recovery.RetrySame(2500) } else Recovery.NextSource("the server is limiting requests")
             FailureKind.TIMEOUT, FailureKind.NETWORK ->

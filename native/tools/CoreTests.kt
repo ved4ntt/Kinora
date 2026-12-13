@@ -36,7 +36,7 @@ private fun stream(name: String, url: String? = "https://cdn.example/v.mkv", has
     Stream(name, null, null, url, null, hash, null, null, false, null, null, size, emptyMap(), emptyList(), addon, "A")
 
 fun main() {
-    jsonTests(); protocolTests(); streamTests(); policyTests(); urlTests(); subtitleTests(); syncTests(); authTests()
+    jsonTests(); mimeTests(); protocolTests(); streamTests(); policyTests(); urlTests(); subtitleTests(); syncTests(); authTests()
     println("core tests: $passed passed, $failures failed")
     if (failures > 0) kotlin.system.exitProcess(1)
 }
@@ -216,7 +216,9 @@ private fun urlTests() {
     eq("emoji", StreamUrl.sanitize("https://x.com/\uD83D\uDE00"), "https://x.com/%F0%9F%98%80")
     eq("query kept", StreamUrl.sanitize(" https://x.com/v.mp4?token=a+b&x=1 "), "https://x.com/v.mp4?token=a+b&x=1")
     eq("origin", StreamUrl.origin("https://cdn.example.com:8080/a/b?c"), "https://cdn.example.com:8080")
-    eq("original headers untouched", StreamUrl.headers(HeaderVariant.ORIGINAL, "https://h/v", mapOf("X" to "1")), mapOf("X" to "1"))
+    eq("original = add-on headers + browser user agent", StreamUrl.headers(HeaderVariant.ORIGINAL, "https://h/v", mapOf("X" to "1")), mapOf("User-Agent" to StreamUrl.BROWSER_UA, "X" to "1"))
+    eq("add-on user agent wins", StreamUrl.headers(HeaderVariant.ORIGINAL, "https://h/v", mapOf("user-agent" to "Custom/1"))["user-agent"], "Custom/1")
+    check("no second user agent", StreamUrl.headers(HeaderVariant.ORIGINAL, "https://h/v", mapOf("user-agent" to "Custom/1")).keys.count { it.equals("user-agent", true) } == 1)
     val b = StreamUrl.headers(HeaderVariant.BROWSER, "https://h.example/v.mkv", mapOf("referer" to "https://r/"))
     eq("addon header wins over generated", b["referer"], "https://r/"); check("no duplicate referer", b.keys.count { it.equals("referer", true) } == 1)
     check("browser UA", b["User-Agent"]!!.startsWith("Mozilla/5.0"))
@@ -297,4 +299,46 @@ private fun authTests() {
     eq("iso end of leap day", Clock.isoUtc(1709251199999L), "2024-02-29T23:59:59.999Z")
     eq("clock long", Clock.clock(3725), "1:02:05"); eq("clock short", Clock.clock(125), "2:05")
     eq("time left", Clock.left(1200.0, 6600.0), "1h 30m left"); eq("time left short", Clock.left(100.0, 800.0), "11m left")
+    eq("runtime min", Clock.parseRuntime("148 min"), 8880); eq("runtime h m", Clock.parseRuntime("2h 28m"), 8880); eq("runtime h", Clock.parseRuntime("2h"), 7200)
+    eq("runtime spaced", Clock.parseRuntime("1 h 5 min"), 3900); eq("runtime junk", Clock.parseRuntime("unknown"), null); eq("runtime null", Clock.parseRuntime(null), null)
+}
+
+private fun mimeTests() {
+    eq("type hls", MimeSniff.fromStreamType("HLS"), MediaKind.HLS); eq("type mpd", MimeSniff.fromStreamType("mpd"), MediaKind.DASH); eq("type none", MimeSniff.fromStreamType(null), MediaKind.UNKNOWN)
+    eq("ct apple", MimeSniff.fromContentType("application/vnd.apple.mpegurl; charset=utf-8"), MediaKind.HLS)
+    eq("ct dash", MimeSniff.fromContentType("application/dash+xml"), MediaKind.DASH)
+    eq("ct video", MimeSniff.fromContentType("video/x-matroska"), MediaKind.PROGRESSIVE)
+    eq("ct octet", MimeSniff.fromContentType("application/octet-stream"), MediaKind.PROGRESSIVE)
+    eq("ct html is not video", MimeSniff.fromContentType("text/html"), MediaKind.UNKNOWN)
+    eq("url m3u8", MimeSniff.fromUrl("https://h/a/master.m3u8?t=1"), MediaKind.HLS)
+    eq("url m3u8 in query", MimeSniff.fromUrl("https://h/play?file=x.m3u8&sig=1"), MediaKind.HLS)
+    eq("url mpd", MimeSniff.fromUrl("https://h/a/manifest.mpd"), MediaKind.DASH)
+    eq("url ism", MimeSniff.fromUrl("https://h/a.ism/manifest"), MediaKind.SMOOTH)
+    eq("url mkv", MimeSniff.fromUrl("https://h/a/Movie.2160p.mkv"), MediaKind.PROGRESSIVE)
+    eq("url unknown", MimeSniff.fromUrl("https://h/stream/abc123"), MediaKind.UNKNOWN)
+    eq("body hls", MimeSniff.fromBody("#EXTM3U\n#EXT-X-VERSION:3"), MediaKind.HLS)
+    eq("body dash", MimeSniff.fromBody("<?xml version=\"1.0\"?><MPD xmlns=\"urn:mpeg:dash\">"), MediaKind.DASH)
+    eq("body binary", MimeSniff.fromBody("\u001A\u0045\u00DF\u00A3"), MediaKind.UNKNOWN)
+    eq("add-on stream type wins", MimeSniff.resolve("hls", mapOf("Content-Type" to "video/mp4"), "https://h/x.mp4"), MediaKind.HLS)
+    eq("response header override beats the link", MimeSniff.resolve(null, mapOf("content-type" to "application/x-mpegURL"), "https://h/stream/1"), MediaKind.HLS)
+    eq("link decides when nothing else does", MimeSniff.resolve(null, emptyMap(), "https://h/a.m3u8"), MediaKind.HLS)
+    eq("plain file", MimeSniff.resolve(null, mapOf("Content-Type" to "video/mp4"), "https://h/stream/1"), MediaKind.PROGRESSIVE)
+    eq("mime for hls", MimeSniff.mimeFor(MediaKind.HLS), "application/x-mpegURL"); eq("no mime for files", MimeSniff.mimeFor(MediaKind.PROGRESSIVE), null)
+    val st = AddonProtocol.parseStreams(Json.parse("""{"streams":[{"url":"https://h/s/1","behaviorHints":{"proxyHeaders":{"response":{"Content-Type":"application/x-mpegURL"}}}}]}"""), addon())
+    eq("response headers parsed", st[0].responseHeaders, mapOf("Content-Type" to "application/x-mpegURL"))
+
+    // 428 (seen on real hosts): a browser user agent is what the host dislikes, so the plain one is tried first
+    eq("428 is a header problem", PlaybackPolicy.classifyHttp(428), FailureKind.REFUSED)
+    val p = PlaybackPolicy.Planner(listOf(Engine.MEDIA3, Engine.LIBVLC))
+    eq("428 tries the plain user agent first", p.next(FailureKind.REFUSED, 428), Recovery.RetryHeaders(HeaderVariant.MINIMAL))
+    eq("then the browser look", p.next(FailureKind.REFUSED, 403), Recovery.RetryHeaders(HeaderVariant.BROWSER))
+    check("then it moves on", p.next(FailureKind.REFUSED, 403) is Recovery.NextSource)
+    eq("403 still tries the browser look first", PlaybackPolicy.Planner(listOf(Engine.MPV)).next(FailureKind.REFUSED, 403), Recovery.RetryHeaders(HeaderVariant.BROWSER))
+
+    val mem = HostMemory(null)
+    check("nothing known", mem.variantFor("pengu.uk") == null)
+    check("records", mem.record("Pengu.UK", HeaderVariant.MINIMAL)); check("same again is no change", !mem.record("pengu.uk", HeaderVariant.MINIMAL))
+    eq("remembers", HostMemory(mem.toJson()).variantFor("pengu.uk"), HeaderVariant.MINIMAL)
+    check("forgets when the default works again", mem.record("pengu.uk", HeaderVariant.ORIGINAL)); check("gone", mem.variantFor("pengu.uk") == null)
+    check("junk json is ignored", HostMemory("not json").variantFor("x") == null)
 }

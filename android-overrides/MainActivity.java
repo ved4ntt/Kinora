@@ -997,8 +997,9 @@ public class MainActivity extends BridgeActivity {
             Throwable cz = e.getCause();
             if (cz instanceof HttpDataSource.InvalidResponseCodeException && httpTry < 2 && player != null) {
               int rc = ((HttpDataSource.InvalidResponseCodeException) cz).responseCode;
-              if (rc == 400 || rc == 401 || rc == 403 || rc == 406 || rc == 416 || rc == 429) {
-                httpTry++;
+              if (rc == 400 || rc == 401 || rc == 403 || rc == 406 || rc == 416 || rc == 428 || rc == 429 || rc == 451) {
+                // 428 (and the 403 that follows a browser-style retry) means the host dislikes BROWSER user agents: skip straight to the plain one
+                httpTry = (rc == 428) ? 2 : httpTry + 1;
                 final long at2 = player.getCurrentPosition();
                 handler.postDelayed(() -> { try { startExo(lastUrl, parseHeaders(lastHdr), at2, lastRate); } catch (Throwable ignored3) {} }, rc == 429 ? 2500L : 150L);
                 return;
@@ -1116,9 +1117,9 @@ public class MainActivity extends BridgeActivity {
       String lowU = url.toLowerCase(Locale.ROOT);
       boolean manifest = lowU.contains(".m3u8") || lowU.contains(".mpd") || lowU.contains(".ism");
       // try 2 (after a 400/401/403/406/416): only the user agent, in case a header from the add-on is what the host dislikes
-      if (httpTry >= 2) { h2.clear(); ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"; }
+      if (httpTry >= 2) { h2.clear(); ua = "Kinora/2"; }
       // try 1 and 2: what a browser sends (many hosts answer 400/403 to a bare request), and a range from the start for plain files
-      if (httpTry >= 1) {
+      if (httpTry == 1) {
         try {
           URL uu = new URL(url);
           if (!hasKey(h2, "Referer")) h2.put("Referer", uu.getProtocol() + "://" + uu.getHost() + "/");

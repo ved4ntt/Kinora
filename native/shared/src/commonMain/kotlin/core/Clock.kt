@@ -32,6 +32,15 @@ object Clock {
         return if (h > 0) "$h:${m.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}" else "$m:${sec.toString().padStart(2, '0')}"
     }
 
+    /** "148 min", "2h 28m", "2h", "45m", "1 h 5 min" -> seconds; null when it is not a length */
+    fun parseRuntime(text: String?): Int? {
+        val t = text?.lowercase() ?: return null
+        val h = Regex("(\\d+)\\s*h").find(t)?.groupValues?.get(1)?.toIntOrNull()
+        val m = Regex("(\\d+)\\s*m").find(t)?.groupValues?.get(1)?.toIntOrNull()
+        if (h == null && m == null) return null
+        return ((h ?: 0) * 60 + (m ?: 0)) * 60
+    }
+
     /** minutes left as shown on a Continue Watching card: "1h 30m left", "12m left" */
     fun left(positionSec: Double, durationSec: Double): String {
         val rest = (durationSec - positionSec).toLong().coerceAtLeast(0) / 60
