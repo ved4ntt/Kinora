@@ -1,188 +1,59 @@
-name: Build Android app (APK)
+name: Build Android
+
+# Kinora for Android (Kotlin + Jetpack Compose). Every push that touches native/ builds an APK and publishes it as a GitHub release.
 on:
-  workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, master]
+    paths: ['native/**', 'assets/**', '.github/workflows/build-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
 jobs:
   apk:
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    env:
-      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 20
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 17
-      - run: npm install
-      # One CSS and two JS files instead of ~90 (the app starts and changes pages faster); Capacitor reads www-dist
-      - run: node scripts/bundle.mjs
-      # Every push gets its own version (0.3.<number of commits>), so every build is a new release
-      - run: node scripts/stamp-version.js
-      - run: npx cap add android
-      - run: cp android-overrides/MainActivity.java android/app/src/main/java/app/kinora/player/MainActivity.java
-      # Stamp the app version so Kinora can tell when a newer build exists
-      - run: |
-          V=$(node -p "require('./package.json').version")
-          CODE=$(node scripts/android-version-code.js)
-          export APP_VERSION="$V" APP_VERSION_CODE="$CODE"
-          python3 - <<'PY'
-          import os
-          import re
-          p = 'android/app/build.gradle'
-          s = open(p, encoding='utf-8').read()
-          code = os.environ['APP_VERSION_CODE']
-          version = os.environ['APP_VERSION']
-          s, a = re.subn(r'(?m)^([ \t]*)versionCode[ \t]+\d+[ \t]*$', lambda m: m.group(1) + 'versionCode ' + code, s, count=1)
-          s, b = re.subn(r'(?m)^([ \t]*)versionName[ \t]+["\'][^"\']+["\'][ \t]*$', lambda m: m.group(1) + 'versionName "' + version + '"', s, count=1)
-          if a != 1 or b != 1:
-              raise SystemExit('Could not stamp Android versionCode/versionName')
-          open(p, 'w', encoding='utf-8').write(s)
-          print('Android version:', version, 'code:', code)
-          PY
-          grep -n "version" android/app/build.gradle | head
-      # Let kinora://auth open the app again after Google sign-in in the browser
-      - run: |
-          python3 - <<'PY'
-          import re
-          p = 'android/app/src/main/AndroidManifest.xml'
-          s = open(p, encoding='utf-8').read()
-          if 'android:scheme="kinora"' not in s:
-              f = '<intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="kinora" android:host="auth"/></intent-filter>'
-              s = s.replace('</activity>', f + '</activity>', 1)
-              open(p, 'w', encoding='utf-8').write(s)
-          print('kinora deep link:', 'android:scheme="kinora"' in open(p, encoding='utf-8').read())
-          PY
-      # More memory for 4K files, and hardware acceleration for the page
-      - run: |
-          python3 - <<'PY'
-          p = 'android/app/src/main/AndroidManifest.xml'
-          s = open(p, encoding='utf-8').read()
-          if 'android:largeHeap' not in s:
-              s = s.replace('<application', '<application android:largeHeap="true"', 1)
-          if 'android:hardwareAccelerated' not in s:
-              s = s.replace('<application', '<application android:hardwareAccelerated="true"', 1)
-          # lets the downloaded update open the Android installer (the phone asks once: Allow from this source)
-          if 'REQUEST_INSTALL_PACKAGES' not in s:
-              s = s.replace('<application', '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application', 1)
-          open(p, 'w', encoding='utf-8').write(s)
-          print('largeHeap:', 'android:largeHeap' in s)
-          PY
-      # Draw the icon and splash images, turn them into Android resources, then add the animated splash + themed icon
-      - run: npm i --no-save sharp && node scripts/make-brand.mjs
-      - run: npx capacitor-assets generate --android
-      - run: python3 scripts/android-brand.py
-      - run: npx cap sync android
-      - run: cp android-overrides/MainActivity.java android/app/src/main/java/app/kinora/player/MainActivity.java
-      - run: cp android-overrides/KEngine.java android/app/src/main/java/app/kinora/player/KEngine.java
-      # Capacitor plugin "KinoraExoPlayer" (promise API + state events). Optional: if it ever fails to compile, the build is retried without it and the page uses the older bridge.
-      - run: cp android-overrides/StateSink.java android/app/src/main/java/app/kinora/player/StateSink.java
-      - run: cp android-overrides/KinoraPlayerPlugin.java android/app/src/main/java/app/kinora/player/KinoraPlayerPlugin.java
-      # Sign with the fixed Kinora key (same signature on every build, so updates install over old versions)
-      # Print the version the APK will carry (must equal the release number)
-      - run: node -p "'APK version ' + require('./package.json').version"
-      - run: base64 -d android-overrides/kinora.jks.b64 > android/app/kinora.jks
-      - run: cp android-overrides/signing.gradle android/app/signing.gradle
-      - run: |
-          echo "apply from: 'signing.gradle'" >> android/app/build.gradle
-      # ExoPlayer (Media3) gives the app smooth native playback. The FFmpeg audio decoder (DTS, AC3, TrueHD) is added when it can be downloaded.
-      - run: |
-          cat >> android/app/build.gradle <<'EOF'
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
 
-          dependencies {
-              implementation 'androidx.media3:media3-exoplayer:1.3.1'
-              coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'
-              implementation 'androidx.media3:media3-exoplayer-hls:1.3.1'
-              implementation 'androidx.media3:media3-exoplayer-dash:1.3.1'
-              implementation 'androidx.media3:media3-exoplayer-smoothstreaming:1.3.1'
-              implementation 'androidx.media3:media3-ui:1.3.1'
-              implementation 'androidx.media3:media3-datasource-okhttp:1.3.1'
-              implementation 'com.squareup.okhttp3:okhttp:4.12.0'
-          }
-          android { lint { checkReleaseBuilds false; abortOnError false }; compileOptions { coreLibraryDesugaringEnabled true }; defaultConfig { ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' } } }
-          EOF
-          if curl -fsI "https://repo1.maven.org/maven2/org/jellyfin/media3/media3-ffmpeg-decoder/1.3.1+1/media3-ffmpeg-decoder-1.3.1+1.pom" >/dev/null; then
-            sed -i "s#implementation 'androidx.media3:media3-ui:1.3.1'#&\n    implementation 'org.jellyfin.media3:media3-ffmpeg-decoder:1.3.1+1'#" android/app/build.gradle
-            echo "FFmpeg decoder added"
+      - name: Unit tests of the shared core
+        run: bash native/tools/run_core_tests.sh
+
+      - name: Icons, logo mark and fonts from assets/kinora-source.png
+        run: |
+          pip install pillow numpy fonttools
+          python native/tools/prepare_assets.py
+
+      - name: Release key (only if the secrets exist; otherwise the debug key signs the APK)
+        env:
+          KS_B64: ${{ secrets.KINORA_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/kinora.jks"
+            echo "KINORA_KEYSTORE=$RUNNER_TEMP/kinora.jks" >> "$GITHUB_ENV"
+            echo "KINORA_KEYSTORE_PASSWORD=${{ secrets.KINORA_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "KINORA_KEY_ALIAS=${{ secrets.KINORA_KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "KINORA_KEY_PASSWORD=${{ secrets.KINORA_KEY_PASSWORD }}" >> "$GITHUB_ENV"
           fi
-          # libVLC is the second engine: it plays what ExoPlayer cannot (10-bit HEVC, DTS, TrueHD, odd MKV) and streams that cannot be seeked
-          for LV in 3.6.2 3.6.0; do
-            if curl -fsI "https://repo1.maven.org/maven2/org/videolan/android/libvlc-all/$LV/libvlc-all-$LV.pom" >/dev/null; then
-              sed -i "s#implementation 'androidx.media3:media3-ui:1.3.1'#&\n    implementation 'org.videolan.android:libvlc-all:$LV'#" android/app/build.gradle
-              cp android-overrides/VlcEngine.java android/app/src/main/java/app/kinora/player/VlcEngine.java
-              echo "VLC engine added ($LV)"
-              break
-            fi
-          done
-          tail -15 android/app/build.gradle
-      # Print what Gradle is running on, so a configuration failure can be understood from the log alone
-      - name: Show Gradle environment
-        shell: bash
-        working-directory: android
-        run: |
-          java -version 2>&1 | head -3
-          echo "--- wrapper"; cat gradle/wrapper/gradle-wrapper.properties
-          echo "--- build.gradle"; cat build.gradle
-          echo "--- variables.gradle"; cat variables.gradle 2>/dev/null || true
-          echo "--- settings.gradle"; cat settings.gradle
-          echo "--- app/build.gradle (head)"; head -60 app/build.gradle
-          echo "--- capacitor versions"; node -p "['@capacitor/core','@capacitor/android','@capacitor/cli'].map(n=>n+' '+require('../node_modules/'+n+'/package.json').version).join('\n')"
-      # If the VLC engine ever fails to compile, the app is built again without it (ExoPlayer only) instead of losing the whole release.
-      # Every attempt is saved to a log (uploaded when the build fails) so the real Gradle error can be read.
-      - name: Build APK
-        shell: bash
-        working-directory: android
-        run: |
-          set -o pipefail
-          build() { ./gradlew assembleRelease --stacktrace --console=plain 2>&1 | tee "../gradle-$1.log"; }
-          build 1 || {
-            echo "::warning::Build failed, retrying without the Capacitor player plugin"
-            rm -f app/src/main/java/app/kinora/player/KinoraPlayerPlugin.java
-            build 2 || {
-              echo "::warning::Build failed with the VLC engine, retrying without it"
-              rm -f app/src/main/java/app/kinora/player/VlcEngine.java
-              sed -i "/libvlc-all/d" app/build.gradle
-              build 3
-            }
-          }
-      - name: Gradle error summary
-        if: failure()
-        shell: bash
-        run: |
-          for f in gradle-1.log gradle-2.log gradle-3.log; do
-            [ -f "$f" ] || continue
-            echo "=== $f: what went wrong"
-            grep -n -B2 -A14 "What went wrong" "$f" | head -60 || true
-          done
-      - name: Upload Gradle logs
-        if: failure()
-        uses: actions/upload-artifact@v7
+
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.3' }
+
+      - name: Build the APK
+        run: gradle -p native :androidApp:assembleRelease -Pkinora.versionName=2.0.${{ github.run_number }} -Pkinora.versionCode=$((200000 + ${{ github.run_number }}))
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: gradle-logs
-          path: gradle-*.log
-      - run: cp android/app/build/outputs/apk/release/app-release.apk Kinora.apk
-      # Publish a GitHub Release so installed copies can find the update (needs a new version in package.json)
-      # Release notes come from CHANGELOG.md (the section for the version in package.json)
-      - run: node scripts/release-notes.js
-      - id: ver
-        run: echo "v=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
-      - uses: softprops/action-gh-release@v3
+          name: kinora-android
+          path: native/androidApp/build/outputs/apk/release/*.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.ver.outputs.v }}
-          name: Kinora ${{ steps.ver.outputs.v }}
-          body_path: RELEASE_NOTES.md
-          # A normal (not pre-release) release, so https://github.com/ved4ntt/Kinora/releases/latest/download/Kinora.apk always points at the newest build
-          prerelease: false
-          make_latest: true
-          files: Kinora.apk
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Kinora-Android-APK
-          path: Kinora.apk
+          tag_name: android-v2.0.${{ github.run_number }}
+          name: Kinora Android 2.0.${{ github.run_number }}
+          files: native/androidApp/build/outputs/apk/release/*.apk

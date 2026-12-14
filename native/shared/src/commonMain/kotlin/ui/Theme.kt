@@ -33,7 +33,7 @@ object K {
     const val RADIUS_PILL = 100
 }
 
-private val LocalFamily = compositionLocalOf { FontFamily.SansSerif }
+private val LocalFamily = compositionLocalOf<FontFamily> { FontFamily.SansSerif }
 
 @Composable
 fun KinoraTheme(content: @Composable () -> Unit) {

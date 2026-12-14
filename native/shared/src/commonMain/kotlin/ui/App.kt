@@ -107,7 +107,7 @@ fun KinoraApp(svc: PlatformServices, deepLink: StateFlow<String?>) {
                 }
 
                 if (top is Route.TabRoute) {
-                    val select = { t: Tab -> stack.clear(); stack.add(Route.TabRoute(t)) }
+                    val select: (Tab) -> Unit = { t -> stack.clear(); stack.add(Route.TabRoute(t)) }
                     if (wide) TopDock(top.tab, name, select, Modifier.align(Alignment.TopCenter))
                     else BottomDock(top.tab, name, select, Modifier.align(Alignment.BottomCenter))
                 }

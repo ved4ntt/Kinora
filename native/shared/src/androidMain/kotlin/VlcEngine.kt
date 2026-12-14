@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.update
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
+import org.videolan.libvlc.interfaces.IMedia
 import org.videolan.libvlc.util.VLCVideoLayout
 
 /**
@@ -70,7 +71,7 @@ class VlcEngine(private val ctx: Context) : PlayerEngine {
             m.setHWDecoderEnabled(true, false)
             p.media = m
             m.release()
-            for (s in request.subtitles) p.addSlave(Media.Slave.Type.Subtitle, Uri.parse(s.url), false)
+            for (s in request.subtitles) p.addSlave(IMedia.Slave.Type.Subtitle, Uri.parse(s.url), false)
             _state.value = PlayerState(status = PlayStatus.LOADING)
             player = p
             main.post(ticker)

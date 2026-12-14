@@ -1,7 +1,0 @@
-{
-  "framework": null,
-  "installCommand": "npm i --prefix scripts --no-save --no-package-lock sharp || echo sharp-skipped",
-  "buildCommand": "node scripts/make-brand.mjs || echo logo-skipped; node scripts/bundle.mjs",
-  "outputDirectory": "www-dist",
-  "cleanUrls": true
-}
