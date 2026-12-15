@@ -1,10 +1,15 @@
-name: Native Windows (Kotlin)
+name: Build Windows
 
-# The Kotlin / Compose Multiplatform Windows app with libmpv. Does not touch the existing Electron release pipeline.
+# Kinora for Windows (Kotlin + Compose Multiplatform, libmpv player). Every push that touches native/ builds a portable zip and an installer
+# and publishes them as a GitHub release.
 on:
-  workflow_dispatch:
   push:
-    paths: ['native/**', 'assets/kinora-source.png', '.github/workflows/native-windows.yml']
+    branches: [main, master]
+    paths: ['native/**', 'assets/**', '.github/workflows/build-windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   windows:
@@ -48,7 +53,7 @@ jobs:
         with: { gradle-version: '8.14.3' }
 
       - name: Build the app
-        run: gradle -p native --project-prop "kinora.versionName=2.0.${{ github.run_number }}" :desktopApp:createDistributable
+        run: gradle -p native :desktopApp:createDistributable -Pkinora.versionName=2.0.${{ github.run_number }}
 
       - name: Portable zip
         shell: pwsh
@@ -56,11 +61,20 @@ jobs:
 
       - name: Installer (best effort, needs WiX on the runner)
         continue-on-error: true
-        run: gradle -p native --project-prop "kinora.versionName=2.0.${{ github.run_number }}" :desktopApp:packageMsi
+        run: gradle -p native :desktopApp:packageMsi -Pkinora.versionName=2.0.${{ github.run_number }}
 
       - uses: actions/upload-artifact@v4
         with:
-          name: kinora-native-windows
+          name: kinora-windows
           path: |
+            Kinora-windows-portable.zip
+            native/desktopApp/build/compose/binaries/main/msi/*.msi
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-v2.0.${{ github.run_number }}
+          name: Kinora Windows 2.0.${{ github.run_number }}
+          files: |
             Kinora-windows-portable.zip
             native/desktopApp/build/compose/binaries/main/msi/*.msi

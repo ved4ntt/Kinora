@@ -1,6 +1,18 @@
-node_modules
-dist
-www-dist
-android
-logs/*.json
-logs/*.txt
+# Gradle / Android
+.gradle/
+local.properties
+native/**/build/
+*.jks
+*.keystore
+*.apk
+*.aab
+*.msi
+
+# IDE and OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# libmpv is downloaded by CI (LGPL build); never commit it
+native/desktopApp/resources/
