@@ -12,6 +12,9 @@ import app.kinora.core.Ranked
 import app.kinora.core.Stream
 import app.kinora.core.StreamRanking
 import app.kinora.core.UserData
+import app.kinora.core.asArr
+import app.kinora.core.at
+import app.kinora.core.str
 import app.kinora.core.strList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -81,11 +84,24 @@ class KinoraRepository(private val svc: PlatformServices, val supabase: Supabase
         return Addon(url, m, enabled = true, builtIn = builtIn, private = private)
     }
 
+    /** the private sources kept on Kinora's server (CNCVerse, HdHub, PenguPlay, AIOMetadata ...): only their names come to the device, never their links */
+    private suspend fun privateSourceUrls(): List<String> {
+        val probe = Addon(KinoraConfig.SUPABASE_URL, AddonManifest("s", "s", "", "", null, emptyList(), emptyList(), null, emptyList(), false, false), private = true)
+        val ids: List<String> = try {
+            val r = t.request("GET", "${KinoraConfig.SUPABASE_URL}/functions/v1/sources/index.json", headersFor(probe), null, 12_000)
+            if (r.ok) Json.parseOrNull(r.body).at("sources").asArr().mapNotNull { it.at("id").str() }.also { store.put("srcidx", Json.stringify(it)) }
+            else Json.parseOrNull(store.get("srcidx")).strList()
+        } catch (e: Exception) { Json.parseOrNull(store.get("srcidx")).strList() }
+        return ids.map { "${KinoraConfig.SUPABASE_URL}/functions/v1/sources/$it/manifest.json" }
+    }
+
     /** shows the add-ons from the last run at once, then refreshes every manifest in parallel */
     suspend fun loadAddons() {
         val signedIn = supabase.session.value != null
-        val wanted = BuiltIns.list.filter { signedIn || !it.private }.map { Triple(it.url, true, it.private) } +
-            userAddonUrls().map { Triple(it, false, isPrivate(it)) }
+        val builtIn = BuiltIns.list.filter { signedIn || !it.private }.map { Triple(it.url, true, it.private) }
+        val sources = if (signedIn) privateSourceUrls().map { Triple(it, true, true) } else emptyList()
+        // private stream sources go right after Cinemeta and Xperience, in front of every other source
+        val wanted = builtIn.take(2) + sources + builtIn.drop(2) + userAddonUrls().map { Triple(it, false, isPrivate(it)) }
         _addons.value = wanted.mapNotNull { (u, b, p) -> cachedAddon(u, b, p) }
         coroutineScope {
             wanted.map { (u, b, p) ->
@@ -140,6 +156,32 @@ class KinoraRepository(private val svc: PlatformServices, val supabase: Supabase
 
     fun homeRows(): List<CatalogRef> = AddonProtocol.browsableCatalogs(_addons.value)
 
+    private fun diskKey(ref: CatalogRef) = "cat:" + (ref.addon.url + "|" + ref.catalog.type + "|" + ref.catalog.id).hashCode()
+
+    /** what this row showed last time, available instantly; the screen then refreshes it */
+    fun cachedCatalog(ref: CatalogRef): List<MetaPreview>? {
+        catalogCache["${ref.addon.url}|${ref.catalog.id}|${ref.catalog.type}|0|null"]?.let { return it.second }
+        val j = Json.parseOrNull(store.get(diskKey(ref))) ?: return null
+        return j.asArr().mapNotNull { AddonProtocol.parsePreview(it, ref.catalog.type) }.ifEmpty { null }
+    }
+
+    private fun saveCatalog(ref: CatalogRef, items: List<MetaPreview>) {
+        // only the rows at the top of Home are kept between runs (they are what is seen first)
+        val idx = homeRows().indexOfFirst { it.addon.url == ref.addon.url && it.catalog.id == ref.catalog.id && it.catalog.type == ref.catalog.type }
+        if (idx !in 0..11) return
+        store.put(diskKey(ref), Json.stringify(items.take(24).map {
+            mapOf("id" to it.id, "type" to it.type, "name" to it.name, "poster" to it.poster, "background" to it.background, "logo" to it.logo,
+                "description" to it.description, "imdbRating" to it.imdbRating, "releaseInfo" to it.releaseInfo, "year" to it.year, "genres" to it.genres, "runtime" to it.runtime)
+        }))
+    }
+
+    /** Opening the app: add-ons, the first rows and the banner titles load together, so Home is full the moment it appears. Returns image links to warm up. */
+    suspend fun preloadHome(rows: Int = 8): List<String> {
+        loadAddons()
+        val lists = coroutineScope { homeRows().take(rows).map { r -> async { catalog(r) } }.awaitAll() }
+        return lists.flatten().flatMap { listOfNotNull(it.background, it.poster) }.distinct().take(28)
+    }
+
     suspend fun catalog(ref: CatalogRef, skip: Int = 0, genre: String? = null): List<MetaPreview> {
         val key = "${ref.addon.url}|${ref.catalog.id}|${ref.catalog.type}|$skip|$genre"
         val hit = catalogCache[key]
@@ -150,6 +192,7 @@ class KinoraRepository(private val svc: PlatformServices, val supabase: Supabase
         if (skip > 0) extra["skip"] = skip.toString()
         val items = AddonProtocol.parseMetas(json(ref.addon, "catalog", ref.catalog.type, ref.catalog.id, extra), ref.catalog.type)
         if (items.isNotEmpty()) catalogCache[key] = now to items
+        if (items.isNotEmpty() && skip == 0 && genre == null) saveCatalog(ref, items)
         return items
     }
 

@@ -43,6 +43,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.painterResource
 
 /**
@@ -64,15 +65,29 @@ fun KinoraApp(svc: PlatformServices, deepLink: StateFlow<String?>) {
         val name by repo.profileName.collectAsState()
         val link by deepLink.collectAsState()
 
+        var booted by remember { mutableStateOf(false) }
+        val imageContext = coil3.compose.LocalPlatformContext.current
+        // sources and add-ons change when the account does (after the first start-up load)
         LaunchedEffect(session?.userId) {
-            repo.loadAddons() // shows the saved add-ons at once, then refreshes them (the private source appears once signed in)
-            if (session != null) { repo.sync(); repo.loadAddons() }
+            if (booted) { if (session != null) repo.sync(); repo.loadAddons() }
         }
         LaunchedEffect(link) {
             val l = link ?: return@LaunchedEffect
             if (supa.completeOAuth(l)) { authOpen = false }
         }
-        LaunchedEffect(Unit) { launch { repo.measureNet() }; delay(1_100); splash = false }
+        // Start-up takes a moment longer on purpose: the account data, add-ons, the first rows, the banner titles and their artwork are all
+        // loaded behind the logo, so Home opens full instead of filling in piece by piece. 3.8 s at most, 1.2 s at least.
+        LaunchedEffect(Unit) {
+            launch { repo.measureNet() }
+            val t0 = svc.nowMs()
+            val images = withTimeoutOrNull(3_800) { if (supa.session.value != null) repo.sync(); repo.preloadHome() } ?: emptyList()
+            val loader = coil3.SingletonImageLoader.get(imageContext)
+            for (u in images) loader.enqueue(coil3.request.ImageRequest.Builder(imageContext).data(u).build())
+            booted = true
+            val spent = svc.nowMs() - t0
+            if (spent < 1_200) delay(1_200 - spent)
+            splash = false
+        }
 
         PlatformBackHandler(enabled = authOpen || stack.size > 1) { if (authOpen) authOpen = false else stack.removeLastOrNull() }
 
