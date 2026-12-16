@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 
 enum class Tab(val label: String, val ic: Ic) {
     Home("Home", Ic.HOME),
+    Explore("Explore", Ic.COMPASS),
     Search("Search", Ic.SEARCH),
     Library("Library", Ic.LIBRARY),
     Settings("Settings", Ic.SETTINGS),
@@ -52,7 +53,7 @@ fun Avatar(name: String, size: Dp = 32.dp, modifier: Modifier = Modifier) {
 fun TopDock(current: Tab, profileName: String, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(top = 16.dp, start = 24.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
         GlassPill {
-            for (t in listOf(Tab.Home, Tab.Search, Tab.Library)) DockItem(t.ic, t.label, current == t) { onSelect(t) }
+            for (t in listOf(Tab.Home, Tab.Explore, Tab.Search, Tab.Library)) DockItem(t.ic, t.label, current == t) { onSelect(t) }
         }
         Spacer(Modifier.weight(1f))
         GlassPill {
@@ -83,8 +84,8 @@ private fun DockItem(ic: Ic, label: String, active: Boolean, onClick: () -> Unit
 /** Phones: one floating glass pill at the bottom; a glass "lens" slides under the selected icon. */
 @Composable
 fun BottomDock(current: Tab, profileName: String, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
-    val tabs = listOf(Tab.Home, Tab.Search, Tab.Library, Tab.Settings)
-    val cell = 66.dp
+    val tabs = listOf(Tab.Home, Tab.Explore, Tab.Search, Tab.Library, Tab.Settings)
+    val cell = 58.dp
     val x by animateDpAsState(cell * tabs.indexOf(current), spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow))
     Box(modifier.padding(bottom = 18.dp)) {
         Box(Modifier.glass(RoundedCornerShape(100.dp)).padding(6.dp)) {

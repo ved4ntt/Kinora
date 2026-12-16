@@ -99,6 +99,9 @@ enum class Ic(val d: String, val filled: Boolean = false, val width: Float = 1.8
     STAR("M12 3.5l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17.3 6.6 20.2l1.1-6.1L3.2 9.9l6.1-.8z", filled = true),
     GLOBE("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3 12h18 M12 3c2.5 2.6 3.7 5.6 3.7 9S14.5 18.4 12 21c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"),
     LIST("M8 6h12 M8 12h12 M8 18h12 M4 6h.01 M4 12h.01 M4 18h.01", width = 2.2f),
+    COMPASS("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"),
+    NEXT("M6 5l9 7-9 7z M18 5v14"),
+    SPEED("M12 4a9 9 0 0 0-9 9c0 2 .6 3.8 1.7 5.3h14.6A9 9 0 0 0 12 4z M12 13l4-4"),
 }
 
 @Composable

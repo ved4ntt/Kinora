@@ -4,11 +4,13 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -41,30 +44,45 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.kinora.core.CatalogRef
 import app.kinora.core.MetaPreview
 import app.kinora.core.ProgressEntry
+import app.kinora.core.str
 import app.kinora.data.KinoraRepository
-import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> Unit, onResume: (ProgressEntry) -> Unit) {
     val addons by repo.addons.collectAsState()
     val user by repo.user.collectAsState()
-    // every catalog the installed add-ons offer becomes a row, however many there are (Xperience's rows included)
+    // every catalog the installed add-ons and private sources offer becomes a row, however many there are
     val rows = remember(addons) { repo.homeRows() }
     val cont = remember(user.prog) { user.continueWatching() }
-    val pad = if (wide) 28.dp else 16.dp
-    val posterW = if (wide) 156.dp else 120.dp
+    val saved = remember(user.lib) {
+        user.lib.values.sortedByDescending { (it["at"] as? Number)?.toLong() ?: 0L }.mapNotNull { o ->
+            val id = o["id"].str() ?: return@mapNotNull null
+            MetaPreview(id, o["type"].str() ?: "movie", o["name"].str().orEmpty(), o["poster"].str(), o["background"].str(), imdbRating = o["imdbRating"].str())
+        }.take(20)
+    }
+    val pad = if (wide) 32.dp else 16.dp
+    val posterW = if (wide) 158.dp else 122.dp
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 150.dp)) {
-        item(key = "hero") { Hero(repo, rows, wide, onOpen) }
+        item(key = "spotlight") { Spotlight(repo, rows, wide, onOpen) }
         if (cont.isNotEmpty()) item(key = "continue") {
-            Column(Modifier.padding(top = 8.dp, bottom = 22.dp)) {
-                SectionTitle("Continue Watching", Modifier.padding(start = pad))
+            Column(Modifier.padding(top = 10.dp, bottom = 26.dp)) {
+                SectionTitle("Continue watching", Modifier.padding(start = pad))
                 LazyRow(contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(cont, key = { it.key }) { WideCard(it, if (wide) 360.dp else 250.dp) { onResume(it) } }
+                    items(cont, key = { it.key }) { WideCard(it, if (wide) 340.dp else 258.dp) { onResume(it) } }
+                }
+            }
+        }
+        if (saved.isNotEmpty()) item(key = "mylist") {
+            Column(Modifier.padding(bottom = 26.dp)) {
+                SectionTitle("Your list", Modifier.padding(start = pad))
+                LazyRow(contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(saved, key = { it.key }) { PosterCard(it, posterW) { onOpen(it) } }
                 }
             }
         }
@@ -74,11 +92,12 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
 }
 
 @Composable
-private fun CatalogRow(repo: KinoraRepository, ref: CatalogRef, pad: androidx.compose.ui.unit.Dp, posterW: androidx.compose.ui.unit.Dp, onOpen: (MetaPreview) -> Unit) {
-    val items by produceState<List<MetaPreview>?>(null, ref.addon.url, ref.catalog.id, ref.catalog.type) { value = repo.catalog(ref) }
+private fun CatalogRow(repo: KinoraRepository, ref: CatalogRef, pad: Dp, posterW: Dp, onOpen: (MetaPreview) -> Unit) {
+    // what the row showed last time appears at once, then it is refreshed
+    val items by produceState<List<MetaPreview>?>(repo.cachedCatalog(ref), ref.addon.url, ref.catalog.id, ref.catalog.type) { value = repo.catalog(ref).ifEmpty { value } }
     val list = items
-    if (list != null && list.isEmpty()) return // a row that has nothing to show is not shown
-    Column(Modifier.padding(bottom = 26.dp)) {
+    if (list != null && list.isEmpty()) return // a row with nothing to show is not shown
+    Column(Modifier.padding(bottom = 28.dp)) {
         SectionTitle(ref.title, Modifier.padding(start = pad))
         if (list == null) {
             Row(Modifier.padding(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -98,18 +117,21 @@ fun Skeleton(modifier: Modifier) {
     Box(modifier.clip(RoundedCornerShape(K.RADIUS_CARD.dp)).background(K.surfaceHi).alpha(a))
 }
 
-/** Rotating banner built from the first rows that carry wide artwork and a good rating. Dots fill as the slide runs out. */
+/**
+ * Kinora's Spotlight: a full-bleed backdrop, a glass info card, and a rail of the next titles you can jump to. The active one fills a thin
+ * line as its slide runs out. (Wide: the rail stands at the right edge. Phone: a strip under the card.)
+ */
 @Composable
-private fun Hero(repo: KinoraRepository, rows: List<CatalogRef>, wide: Boolean, onOpen: (MetaPreview) -> Unit) {
+private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Boolean, onOpen: (MetaPreview) -> Unit) {
     val items by produceState<List<MetaPreview>>(emptyList(), rows.firstOrNull()?.addon?.url, rows.size) {
         val picked = ArrayList<MetaPreview>()
         for (r in rows.take(3)) {
-            picked += repo.catalog(r).filter { !it.background.isNullOrBlank() && (it.imdbRating?.toDoubleOrNull() ?: 0.0) >= 6.5 }
+            picked += (repo.cachedCatalog(r) ?: repo.catalog(r)).filter { !it.background.isNullOrBlank() && (it.imdbRating?.toDoubleOrNull() ?: 0.0) >= 6.5 }
             if (picked.size >= 8) break
         }
-        value = picked.distinctBy { it.key }.take(8)
+        value = picked.distinctBy { it.key }.take(7)
     }
-    val slideMs = 7000
+    val slideMs = 7500
     var index by remember { mutableIntStateOf(0) }
     val fill = remember { Animatable(0f) }
     LaunchedEffect(items.size, index) {
@@ -118,56 +140,78 @@ private fun Hero(repo: KinoraRepository, rows: List<CatalogRef>, wide: Boolean, 
         fill.animateTo(1f, tween(slideMs, easing = LinearEasing))
         index = (index + 1) % items.size
     }
-    val h = if (wide) 600.dp else 640.dp
+    val h = if (wide) 580.dp else 650.dp
     Box(Modifier.fillMaxWidth().height(h)) {
         val m = items.getOrNull(index)
-        if (m == null) {
-            Skeleton(Modifier.fillMaxSize())
-            return@Box
-        }
-        Crossfade(m, animationSpec = tween(700)) { cur ->
+        if (m == null) { Skeleton(Modifier.fillMaxSize()); return@Box }
+        Crossfade(m, animationSpec = tween(750)) { cur ->
             Box(Modifier.fillMaxSize()) {
                 Img(cur.background ?: cur.poster, Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to K.bg)))
-                if (wide) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xCC000000), 0.55f to Color.Transparent)))
-                else Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66000000), 0.25f to Color.Transparent)))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to K.bg)))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x80000000), 0.22f to Color.Transparent)))
             }
         }
+
+        // the info card
         Column(
-            Modifier.align(if (wide) Alignment.BottomStart else Alignment.BottomCenter).padding(start = if (wide) 28.dp else 20.dp, end = 20.dp, bottom = 58.dp)
-                .then(if (wide) Modifier.width(560.dp) else Modifier.fillMaxWidth()),
-            horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally,
+            Modifier.align(if (wide) Alignment.BottomStart else Alignment.BottomCenter)
+                .padding(start = if (wide) 32.dp else 14.dp, end = if (wide) 0.dp else 14.dp, bottom = if (wide) 40.dp else 118.dp)
+                .then(if (wide) Modifier.width(520.dp) else Modifier.fillMaxWidth())
+                .glass(RoundedCornerShape(28.dp), 0.85f, blur = 28.dp).padding(22.dp),
         ) {
-            Crossfade(m, animationSpec = tween(500)) { cur ->
-                Column(horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally) {
-                    if (!cur.logo.isNullOrBlank()) Img(cur.logo, Modifier.height(if (wide) 110.dp else 96.dp).width(300.dp).background(Color.Transparent), ContentScale.Fit)
+            Crossfade(m, animationSpec = tween(450)) { cur ->
+                Column {
+                    if (!cur.logo.isNullOrBlank()) Img(cur.logo, Modifier.height(if (wide) 78.dp else 66.dp).width(260.dp), ContentScale.Fit, plain = true)
                     else Txt(cur.name, T.display(), maxLines = 2)
-                    Spacer(Modifier.height(14.dp))
-                    val meta = listOfNotNull(if (cur.type == "series") "Series" else "Movie", cur.genres.firstOrNull(), cur.runtime, cur.year ?: cur.releaseInfo).joinToString("  •  ")
-                    Txt(meta, T.body(K.text))
-                    Spacer(Modifier.height(8.dp))
-                    ImdbChip(cur.imdbRating)
-                    if (wide && !cur.description.isNullOrBlank()) {
-                        Spacer(Modifier.height(12.dp))
-                        Txt(cur.description.orEmpty(), T.body(Color(0xE6F1EFEA)), maxLines = 3)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Tag(if (cur.type == "series") "Series" else "Film")
+                        cur.genres.firstOrNull()?.let { Tag(it) }
+                        (cur.year ?: cur.releaseInfo)?.let { Txt(it, T.small(K.text)) }
+                        cur.runtime?.let { Txt(it, T.small(K.muted)) }
+                        Spacer(Modifier.weight(1f))
+                        ImdbChip(cur.imdbRating)
+                    }
+                    if (!cur.description.isNullOrBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Txt(cur.description.orEmpty(), T.body(Color(0xD9F1EFEA)), maxLines = if (wide) 3 else 2)
                     }
                 }
             }
-            Spacer(Modifier.height(20.dp))
-            PrimaryButton("View Details", Modifier.width(190.dp)) { onOpen(m) }
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                PrimaryButton("Details", Modifier.weight(1f), icon = Ic.PLAY) { onOpen(m) }
+                GlassButton(Ic.PLUS, { repo.toggleLibrary(m) })
+            }
         }
+
+        // the rail
         if (items.size > 1) {
-            Row(
-                Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).padding(end = if (wide) 28.dp else 0.dp, bottom = 26.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items.forEachIndexed { i, _ ->
-                    val active = i == index
-                    Box(Modifier.height(6.dp).width(if (active) 30.dp else 6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x55FFFFFF))) {
-                        if (active) Box(Modifier.fillMaxHeight().fillMaxWidth(fill.value).background(Color.White))
-                    }
-                }
+            if (wide) Column(Modifier.align(Alignment.CenterEnd).padding(end = 32.dp, top = 60.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items.forEachIndexed { i, it -> RailThumb(it, i == index, fill.value) { index = i } }
+            } else LazyRow(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp), contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) { itemsIndexed(items) { i, it -> RailThumb(it, i == index, fill.value) { index = i } } }
+        }
+    }
+}
+
+@Composable
+private fun RailThumb(m: MetaPreview, active: Boolean, fill: Float, onClick: () -> Unit) {
+    val w by animateDpAsState(if (active) 74.dp else 54.dp, tween(260))
+    Pressable(onClick = onClick, lift = 1.05f) {
+        Column {
+            Box(Modifier.width(w).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).then(if (active) Modifier.border(1.5.dp, Color.White.copy(0.9f), RoundedCornerShape(12.dp)) else Modifier.alpha(0.7f))) {
+                Img(m.poster ?: m.background, Modifier.fillMaxSize())
+            }
+            Box(Modifier.padding(top = 5.dp).width(w).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x40FFFFFF))) {
+                if (active) Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(K.accent))
             }
         }
     }
+}
+
+@Composable
+fun Tag(text: String) {
+    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0x26FFFFFF)).padding(horizontal = 9.dp, vertical = 3.dp)) { Txt(text, T.tiny(K.text), maxLines = 1) }
 }

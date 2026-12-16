@@ -1,8 +1,10 @@
 package app.kinora.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -15,7 +17,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,8 +30,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
@@ -55,23 +60,42 @@ fun Pressable(modifier: Modifier = Modifier, lift: Float = 1.03f, onClick: () ->
     ) { content() }
 }
 
+/**
+ * An image from a link. [plain] = no placeholder behind it: title logos and other transparent artwork must not get a dark box, which is
+ * what the placeholder looks like around a transparent picture.
+ */
 @Composable
-fun Img(url: String?, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop) {
-    Box(modifier.background(K.surface)) {
+fun Img(url: String?, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop, plain: Boolean = false) {
+    Box(if (plain) modifier else modifier.background(K.surface)) {
         if (!url.isNullOrBlank()) AsyncImage(model = url, contentDescription = null, contentScale = scale, modifier = Modifier.fillMaxSize())
     }
 }
 
-/** the white pill every primary action uses: Play, Resume, Sign in */
+/** the main action everywhere: Play, Resume, Sign in. Kinora's teal, lit from the top like the glass */
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: Ic? = null, onClick: () -> Unit) {
     Pressable(modifier, lift = 1.02f, onClick = onClick) {
         Row(
-            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(100.dp)).background(Color(0xFFF4F2EE)).padding(horizontal = 26.dp),
+            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(100.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF63DCC5), Color(0xFF38AE9A)))).padding(horizontal = 26.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (icon != null) { Icon(icon, K.bg, 20.dp); Spacer(Modifier.width(10.dp)) }
-            Txt(text, T.button(), maxLines = 1)
+            if (icon != null) { Icon(icon, Color(0xFF04100E), 20.dp); Spacer(Modifier.width(10.dp)) }
+            Txt(text, T.button(Color(0xFF04100E)), maxLines = 1)
+        }
+    }
+}
+
+/** secondary action: glass with a label */
+@Composable
+fun GlassTextButton(text: String, modifier: Modifier = Modifier, icon: Ic? = null, onClick: () -> Unit) {
+    Pressable(modifier, lift = 1.02f, onClick = onClick) {
+        Row(
+            Modifier.height(52.dp).glass(RoundedCornerShape(100.dp), 0.9f, blur = 16.dp).padding(horizontal = 22.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) { Icon(icon, K.text, 19.dp); Spacer(Modifier.width(8.dp)) }
+            Txt(text, T.button(K.text), maxLines = 1)
         }
     }
 }
@@ -80,6 +104,16 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: Ic? = null,
 fun GlassButton(ic: Ic, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 46.dp, tint: Color = K.text) {
     Pressable(modifier, onClick = onClick) {
         Box(Modifier.size(size).glass(RoundedCornerShape(100.dp), 0.9f, blur = 18.dp), contentAlignment = Alignment.Center) { Icon(ic, tint, size * 0.46f) }
+    }
+}
+
+/** a selectable pill: genres, catalogs, seasons, tabs */
+@Composable
+fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val bg by animateColorAsState(if (selected) Color(0x334CC3AE) else Color(0x1AFFFFFF))
+    val fg by animateColorAsState(if (selected) K.accent else K.text)
+    Pressable(onClick = onClick, lift = 1.04f) {
+        Box(Modifier.clip(RoundedCornerShape(100.dp)).background(bg).padding(horizontal = 16.dp, vertical = 9.dp)) { Txt(text, T.small(fg), maxLines = 1) }
     }
 }
 
@@ -92,35 +126,68 @@ fun ImdbChip(rating: String?) {
     }
 }
 
+/** section title with Kinora's accent notch */
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) = Txt(text, T.title(), modifier.padding(bottom = 12.dp))
-
-@Composable
-fun PosterCard(m: MetaPreview, width: Dp, onClick: () -> Unit) {
-    Pressable(Modifier.width(width), onClick = onClick) {
-        Column {
-            Img(m.poster ?: m.background, Modifier.width(width).aspectRatio(2f / 3f).clip(RoundedCornerShape(K.RADIUS_CARD.dp)))
-            Spacer(Modifier.height(8.dp))
-            Txt(m.name, T.small(K.text), Modifier.padding(horizontal = 2.dp), maxLines = 1)
-        }
+fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Row(modifier.padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(3.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(K.accent))
+        Spacer(Modifier.width(10.dp))
+        Txt(text, T.title(), maxLines = 1)
     }
 }
 
-/** Continue Watching card: wide artwork, time left, progress line */
+/** poster with a rating chip; on Windows the pointer reveals year and genre */
+@Composable
+fun PosterCard(m: MetaPreview, width: Dp, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val hovered by src.collectIsHoveredAsState()
+    val pressed by src.collectIsPressedAsState()
+    val s by animateFloatAsState(if (pressed) 0.96f else if (hovered) 1.04f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+    val veil by animateFloatAsState(if (hovered) 1f else 0f)
+    Column(Modifier.width(width).graphicsLayer { scaleX = s; scaleY = s }.hoverable(src).clickable(interactionSource = src, indication = null, onClick = onClick)) {
+        Box(Modifier.width(width).aspectRatio(2f / 3f).clip(RoundedCornerShape(K.RADIUS_CARD.dp))) {
+            Img(m.poster ?: m.background, Modifier.fillMaxSize())
+            if (veil > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil }.background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xE6000000)))) {
+                Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
+                    Txt(listOfNotNull(m.year ?: m.releaseInfo, m.genres.firstOrNull()).joinToString("  ·  "), T.tiny(K.text), maxLines = 1)
+                }
+            }
+            if (!m.imdbRating.isNullOrBlank()) Box(
+                Modifier.align(Alignment.TopStart).padding(8.dp).glass(RoundedCornerShape(8.dp), 0.8f, blur = 10.dp).padding(horizontal = 7.dp, vertical = 3.dp),
+            ) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) { Icon(Ic.STAR, K.imdb, 10.dp); Txt(m.imdbRating.orEmpty(), T.tiny(K.text)) } }
+        }
+        Spacer(Modifier.height(8.dp))
+        Txt(m.name, T.small(K.text), Modifier.padding(horizontal = 2.dp), maxLines = 1)
+    }
+}
+
+@Composable
+fun Ring(progress: Float, size: Dp, stroke: Dp = 3.dp, track: Color = Color(0x40FFFFFF), color: Color = K.accent) {
+    Canvas(Modifier.size(size)) {
+        val s = stroke.toPx()
+        val box = Size(this.size.width - s, this.size.height - s)
+        drawArc(track, 0f, 360f, false, Offset(s / 2, s / 2), box, style = Stroke(s, cap = StrokeCap.Round))
+        drawArc(color, -90f, 360f * progress.coerceIn(0f, 1f), false, Offset(s / 2, s / 2), box, style = Stroke(s, cap = StrokeCap.Round))
+    }
+}
+
+/** Continue Watching: landscape artwork, a progress ring around the play mark, the time left on a glass strip */
 @Composable
 fun WideCard(e: ProgressEntry, width: Dp, onClick: () -> Unit) {
     Pressable(Modifier.width(width), onClick = onClick) {
         Box(Modifier.width(width).aspectRatio(16f / 9f).clip(RoundedCornerShape(K.RADIUS_CARD.dp))) {
             Img(e.poster, Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
-            Box(Modifier.align(Alignment.TopEnd).padding(10.dp).glass(RoundedCornerShape(8.dp), 0.8f, blur = 12.dp).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                Txt(Clock.left(e.position, e.duration), T.tiny(K.text))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xD9000000))))
+            Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(52.dp).glass(RoundedCornerShape(100.dp), 0.9f, blur = 14.dp))
+                Ring(e.fraction, 52.dp, 3.dp)
+                Icon(Ic.PLAY, K.text, 18.dp)
             }
-            Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
-                Txt(e.name, T.heading(), maxLines = 1)
-                Spacer(Modifier.height(10.dp))
-                Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x40FFFFFF))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(e.fraction).background(K.accent))
+            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    Txt(e.name, T.heading(), maxLines = 1)
+                    val ep = e.videoId?.let { v -> app.kinora.core.AddonProtocol.splitVideoId(v) }?.let { (_, s, n) -> if (s != null && n != null) "S$s · E$n  ·  " else "" }.orEmpty()
+                    Txt(ep + Clock.left(e.position, e.duration), T.tiny(K.muted), maxLines = 1)
                 }
             }
         }
