@@ -67,6 +67,7 @@ import app.kinora.core.StreamRanking
 import app.kinora.data.KinoraRepository
 import app.kinora.data.PlatformServices
 import app.kinora.data.Prefs
+import app.kinora.player.PlayStatus
 import app.kinora.player.PlayerController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -77,7 +78,7 @@ import kotlinx.coroutines.launch
  * the PlayerController then handles retries, header changes, engine switching and failover. Controls fade when idle.
  */
 @Composable
-fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, req: PlayRequest, onBack: () -> Unit) {
+fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, req: PlayRequest, onBack: () -> Unit, onNext: (PlayRequest) -> Unit) {
     val scope = rememberCoroutineScope()
     var streams by remember { mutableStateOf<List<Stream>>(emptyList()) }
     var searching by remember { mutableStateOf(true) }
@@ -98,6 +99,12 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
 
     LaunchedEffect(req) {
         launch { repo.streams(req.preview.type, req.videoId).collect { streams = it }; searching = false }
+        // the user chose one exact source in Details: start that one as soon as it is in the list
+        if (req.pickKey != null) {
+            val pick = snapshotFlow { ranked.firstOrNull { it.playable && streamKey(it.info.stream) == req.pickKey } }.first { it != null }
+            if (controller == null && pick != null) begin(pick)
+            return@LaunchedEffect
+        }
         if (!prefs.autoPlay) { showSources = true; return@LaunchedEffect }
         snapshotFlow { ranked.any { it.playable } }.first { it }
         delay(2_500) // let the other add-ons answer, then take the best of everything found so far
@@ -112,6 +119,11 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     val ui = c?.ui?.collectAsState()?.value
     val engine = c?.engine?.collectAsState()?.value
     val st = ui?.state
+    var speed by remember { mutableStateOf(1f) }
+    LaunchedEffect(st?.status) {
+        // the next episode follows by itself when this one ends
+        if (st?.status == PlayStatus.ENDED && req.next != null) { delay(1_200); onNext(req.next) }
+    }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     LaunchedEffect(activity, st?.playing, showSources, showTracks) {
@@ -154,6 +166,8 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                 info = listOfNotNull(st?.videoInfo, ui?.engine?.name?.lowercase()).joinToString("  ·  "),
                 onBack = onBack, onToggle = { c?.togglePlay() }, onSeekBy = { c?.seekBy(it) }, onSeek = { c?.seekTo(it) },
                 onSources = { showSources = true; showTracks = false }, onTracks = { showTracks = !showTracks; showSources = false },
+                hasNext = req.next != null, onNext = { req.next?.let(onNext) },
+                speed = speed, onSpeed = { speed = when (speed) { 1f -> 1.25f; 1.25f -> 1.5f; 1.5f -> 2f; 2f -> 0.75f; else -> 1f }; engine?.setSpeed(speed) },
             )
         }
 
@@ -184,6 +198,7 @@ private fun Loading(title: String, message: String, failed: Boolean) {
 private fun Controls(
     title: String, playing: Boolean, position: Long, duration: Long, buffered: Long, info: String,
     onBack: () -> Unit, onToggle: () -> Unit, onSeekBy: (Long) -> Unit, onSeek: (Long) -> Unit, onSources: () -> Unit, onTracks: () -> Unit,
+    hasNext: Boolean, onNext: () -> Unit, speed: Float, onSpeed: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent))))
@@ -193,6 +208,7 @@ private fun Controls(
             Column(Modifier.weight(1f)) { Txt(title, T.heading(), maxLines = 1); if (info.isNotBlank()) Txt(info, T.tiny()) }
             GlassButton(Ic.LIST, onSources)
             GlassButton(Ic.CC, onTracks)
+            if (hasNext) GlassButton(Ic.NEXT, onNext)
         }
         Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(34.dp), verticalAlignment = Alignment.CenterVertically) {
             Pressable(onClick = { onSeekBy(-10_000) }) { Icon(Ic.REWIND, K.text, 34.dp) }
@@ -202,7 +218,9 @@ private fun Controls(
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 26.dp)) {
             SeekBar(position, duration, buffered, onSeek)
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Txt(Clock.clock(position / 1000), T.small(K.text)); Txt(if (duration > 0) "-" + Clock.clock((duration - position) / 1000) else "", T.small(K.text))
+                Txt(Clock.clock(position / 1000), T.small(K.text))
+                Pressable(onClick = onSpeed) { Txt(if (speed == 1f) "1x" else "${speed}x", T.small(K.accent)) }
+                Txt(if (duration > 0) "-" + Clock.clock((duration - position) / 1000) else "", T.small(K.text))
             }
         }
     }

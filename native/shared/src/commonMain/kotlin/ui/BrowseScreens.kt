@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.kinora.core.MetaPreview
+import app.kinora.core.Stream
 import app.kinora.core.str
 import app.kinora.data.KinoraRepository
 import kotlinx.coroutines.delay
@@ -42,7 +43,16 @@ sealed interface Route {
     data class Play(val request: PlayRequest) : Route
 }
 
-data class PlayRequest(val preview: MetaPreview, val videoId: String, val title: String, val startMs: Long)
+/**
+ * What to play. [pickKey] = the exact source the user chose in the Sources tab (null: the player picks the best one). [next] = the following
+ * episode, offered at the end of this one.
+ */
+data class PlayRequest(
+    val preview: MetaPreview, val videoId: String, val title: String, val startMs: Long,
+    val pickKey: String? = null, val next: PlayRequest? = null,
+)
+
+fun streamKey(s: Stream): String = s.url ?: s.infoHash ?: s.externalUrl ?: s.ytId ?: s.name.orEmpty()
 
 /** Search as you type (no Enter needed): a Movies row, then a Series row. */
 @Composable

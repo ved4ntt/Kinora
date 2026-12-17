@@ -1,7 +1,6 @@
 package app.kinora.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,122 +34,146 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import app.kinora.core.Clock
+import app.kinora.core.Hdr
 import app.kinora.core.Meta
 import app.kinora.core.MetaPreview
 import app.kinora.core.ProgressEntry
+import app.kinora.core.Ranked
+import app.kinora.core.SourceKind
+import app.kinora.core.Stream
 import app.kinora.core.Video
 import app.kinora.data.KinoraRepository
+import app.kinora.data.Prefs
+import app.kinora.data.TmdbClient
 
+/**
+ * Details, in Kinora's own layout: the artwork fills the screen, a glass sheet carries the title, the actions and three tabs
+ * (Overview: story, facts, cast, trailers / Episodes / Sources: every source found, best first, pick one to play it).
+ */
 @Composable
-fun DetailsScreen(repo: KinoraRepository, preview: MetaPreview, wide: Boolean, onBack: () -> Unit, onPlay: (PlayRequest) -> Unit) {
+fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wide: Boolean, onBack: () -> Unit, openUrl: (String) -> Unit, onPlay: (PlayRequest) -> Unit) {
     val meta by produceState<Meta?>(null, preview.key) { value = repo.meta(preview.type, preview.id) }
     val m = meta?.preview?.let { it.copy(poster = it.poster ?: preview.poster, background = it.background ?: preview.background, logo = it.logo ?: preview.logo) } ?: preview
     val user by repo.user.collectAsState()
     val key = repo.libraryKey(m)
     val saved = user.inLibrary(key)
-    val reaction = user.st[key] as? String
+    val loved = (user.st[key] as? String) == "love"
     val latest: ProgressEntry? = remember(user.prog, m.id) {
         user.prog.values.map { ProgressEntry("", it) }.filter { it.id == m.id && it.type == m.type }.maxByOrNull { it.at }
     }
-    val pad = if (wide) 40.dp else 20.dp
+    val isSeries = meta?.isSeries == true
+    val pad = if (wide) 40.dp else 18.dp
+    var tab by remember { mutableStateOf<String?>(null) }
     var season by remember(meta) { mutableStateOf<Int?>(null) }
+    var epPicked by remember(meta) { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(false) }
     val seasons = meta?.seasons.orEmpty()
     val activeSeason = season ?: latest?.videoId?.let { v -> meta?.videos?.firstOrNull { it.id == v }?.season } ?: seasons.firstOrNull()
-    val firstVideo = meta?.let { mm -> if (mm.isSeries) mm.episodes(activeSeason ?: 1).firstOrNull() else null }
+    val ordered = remember(meta) { meta?.videos?.filter { (it.season ?: 0) > 0 }?.sortedWith(compareBy({ it.season }, { it.episode })).orEmpty() }
+    val firstEp = meta?.let { if (isSeries) it.episodes(activeSeason ?: 1).firstOrNull() else null }
+    val activeTab = tab ?: if (isSeries) "Episodes" else "Overview"
+    val tabs = buildList { add("Overview"); if (isSeries) add("Episodes"); add("Sources") }
+    val sourceVideoId = if (isSeries) (epPicked ?: latest?.videoId ?: firstEp?.id ?: m.id) else m.id
 
-    fun play(videoId: String, title: String, startMs: Long = 0) = onPlay(PlayRequest(m, videoId, title, startMs))
+    fun request(videoId: String, title: String, startMs: Long = 0, pickKey: String? = null): PlayRequest {
+        val i = ordered.indexOfFirst { it.id == videoId }
+        val next = ordered.getOrNull(i + 1)?.takeIf { i >= 0 }?.let { PlayRequest(m, it.id, "${m.name}  S${it.season} E${it.episode}", 0) }
+        return PlayRequest(m, videoId, title, startMs, pickKey, next)
+    }
+    fun episodeTitle(v: Video) = "${m.name}  S${v.season} E${v.episode}"
 
     Box(Modifier.fillMaxSize()) {
         Img(m.background ?: m.poster, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x33000000), 0.38f to Color(0x99000000), 0.7f to K.bg)))
-        if (wide) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xD9000000), 0.6f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x33000000), 0.30f to Color(0x99000000), 0.62f to K.bg)))
+        if (wide) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xE6000000), 0.55f to Color.Transparent)))
 
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pad, end = pad, top = if (wide) 250.dp else 330.dp, bottom = 80.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pad, end = pad, top = if (wide) 140.dp else 250.dp, bottom = 90.dp)) {
             item {
-                Column(Modifier.then(if (wide) Modifier.width(620.dp) else Modifier.fillMaxWidth())) {
-                    if (!m.logo.isNullOrBlank()) Img(m.logo, Modifier.height(if (wide) 120.dp else 100.dp).width(320.dp), ContentScale.Fit)
-                    else Txt(m.name, T.display(), maxLines = 3)
-                    Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Txt(listOfNotNull(m.year ?: m.releaseInfo, m.runtime).joinToString("   "), T.body())
-                        ImdbChip(m.imdbRating)
-                    }
-                    if (m.genres.isNotEmpty()) { Spacer(Modifier.height(6.dp)); Txt(m.genres.take(4).joinToString("  •  "), T.small()) }
-                    if (!m.description.isNullOrBlank()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                    if (wide) Img(m.poster, Modifier.width(210.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(18.dp)))
+                    Column(Modifier.weight(1f)) {
+                        if (!m.logo.isNullOrBlank()) Img(m.logo, Modifier.height(if (wide) 110.dp else 92.dp).width(300.dp), ContentScale.Fit, plain = true)
+                        else Txt(m.name, T.display(), maxLines = 3)
                         Spacer(Modifier.height(12.dp))
-                        Txt(m.description.orEmpty(), T.body(Color(0xE6F1EFEA)), Modifier.clickable { expanded = !expanded }, maxLines = if (expanded) 40 else 4)
-                        Txt(if (expanded) "Show less" else "Show more", T.small(), Modifier.clickable { expanded = !expanded }.padding(top = 4.dp))
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val label = when {
-                            latest != null -> "Resume"
-                            meta?.isSeries == true && firstVideo != null -> "Play S${firstVideo.season} E${firstVideo.episode}"
-                            else -> "Play"
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Tag(if (m.type == "series") "Series" else "Film")
+                            (m.year ?: m.releaseInfo)?.let { Txt(it, T.body()) }
+                            m.runtime?.let { Txt(it, T.body(K.muted)) }
+                            ImdbChip(m.imdbRating)
                         }
-                        PrimaryButton(label, Modifier.weight(1f), icon = Ic.PLAY) {
-                            if (latest != null) play(latest.videoId ?: m.id, m.name, (latest.position * 1000).toLong())
-                            else if (firstVideo != null) play(firstVideo.id, "${m.name}  S${firstVideo.season} E${firstVideo.episode}")
-                            else play(m.id, m.name)
+                        if (m.genres.isNotEmpty()) { Spacer(Modifier.height(8.dp)); Txt(m.genres.take(4).joinToString("  ·  "), T.small()) }
+                        Spacer(Modifier.height(18.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val label = when {
+                                latest != null -> "Resume"
+                                isSeries && firstEp != null -> "Play S${firstEp.season} E${firstEp.episode}"
+                                else -> "Play"
+                            }
+                            PrimaryButton(label, Modifier.weight(1f), icon = Ic.PLAY) {
+                                when {
+                                    latest != null -> onPlay(request(latest.videoId ?: m.id, if (latest.videoId != null && isSeries) ordered.firstOrNull { it.id == latest.videoId }?.let(::episodeTitle) ?: m.name else m.name, (latest.position * 1000).toLong()))
+                                    firstEp != null -> onPlay(request(firstEp.id, episodeTitle(firstEp)))
+                                    else -> onPlay(request(m.id, m.name))
+                                }
+                            }
+                            GlassButton(if (saved) Ic.CHECK else Ic.BOOKMARK, { repo.toggleLibrary(m) }, tint = if (saved) K.accent else K.text)
+                            GlassButton(Ic.HEART, { repo.setReaction(m, if (loved) null else "love") }, tint = if (loved) Color(0xFFFF7A9C) else K.text)
                         }
-                        GlassButton(if (saved) Ic.CHECK else Ic.BOOKMARK, { repo.toggleLibrary(m) }, tint = if (saved) K.accent else K.text)
-                        GlassButton(Ic.HEART, { repo.setReaction(m, if (reaction == "love") null else "love") }, tint = if (reaction == "love") Color(0xFFFF7A9C) else K.text)
                     }
                 }
             }
-            val cast = meta?.cast.orEmpty()
-            if (cast.isNotEmpty()) item {
-                Column(Modifier.padding(top = 30.dp)) {
-                    SectionTitle("Cast")
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        items(cast.take(24)) { name ->
-                            Column(Modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.size(66.dp).clip(CircleShape).background(K.surfaceHi), contentAlignment = Alignment.Center) {
-                                    Txt(name.split(' ').take(2).mapNotNull { it.firstOrNull() }.joinToString(""), T.heading(K.muted))
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                Txt(name, T.small(K.text), maxLines = 2)
+            item {
+                LazyRow(Modifier.padding(top = 26.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(tabs) { t -> Chip(t, t == activeTab) { tab = t } }
+                }
+            }
+
+            when (activeTab) {
+                "Overview" -> {
+                    item {
+                        Column(Modifier.padding(top = 14.dp).then(if (wide) Modifier.width(760.dp) else Modifier.fillMaxWidth())) {
+                            if (!m.description.isNullOrBlank()) {
+                                Txt(m.description.orEmpty(), T.body(Color(0xE6F1EFEA)), maxLines = if (expanded) 60 else 5)
+                                Pressable(onClick = { expanded = !expanded }) { Txt(if (expanded) "Show less" else "Read more", T.small(K.accent), Modifier.padding(top = 6.dp)) }
+                            }
+                        }
+                    }
+                    val facts = listOfNotNull(
+                        meta?.directors?.takeIf { it.isNotEmpty() }?.let { "Director" to it.joinToString(", ") },
+                        meta?.writers?.takeIf { it.isNotEmpty() }?.let { "Writer" to it.joinToString(", ") },
+                        meta?.country?.let { "Country" to it },
+                        meta?.awards?.let { "Awards" to it },
+                    )
+                    if (facts.isNotEmpty()) item {
+                        Column(Modifier.padding(top = 22.dp).then(if (wide) Modifier.width(760.dp) else Modifier.fillMaxWidth()).clip(RoundedCornerShape(20.dp)).background(Color(0x14FFFFFF)).padding(horizontal = 18.dp, vertical = 6.dp)) {
+                            for ((k, v) in facts) Row(Modifier.fillMaxWidth().padding(vertical = 11.dp)) { Txt(k, T.small(K.muted), Modifier.width(96.dp)); Txt(v, T.small(K.text)) }
+                        }
+                    }
+                    item { CastRow(repo, m, meta) }
+                    val trailers = meta?.trailers.orEmpty()
+                    if (trailers.isNotEmpty()) item {
+                        Column(Modifier.padding(top = 26.dp)) {
+                            SectionTitle("Trailers")
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(trailers) { t -> GlassTextButton(t.type, icon = Ic.PLAY) { openUrl("https://www.youtube.com/watch?v=${t.source}") } }
                             }
                         }
                     }
                 }
-            }
-            if (meta?.isSeries == true) {
-                item {
-                    Column(Modifier.padding(top = 30.dp)) {
-                        SectionTitle("Episodes")
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(seasons) { s ->
-                                val on = s == activeSeason
-                                Pressable(onClick = { season = s }) {
-                                    Box(Modifier.clip(RoundedCornerShape(100.dp)).background(if (on) Color(0xFFF4F2EE) else Color(0x1FFFFFFF)).padding(horizontal = 18.dp, vertical = 9.dp)) {
-                                        Txt("Season $s", T.body(if (on) K.bg else K.text))
-                                    }
-                                }
-                            }
+                "Episodes" -> {
+                    item {
+                        LazyRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(seasons) { s -> Chip("Season $s", s == activeSeason) { season = s } }
                         }
                     }
-                }
-                items(meta?.episodes(activeSeason ?: 1).orEmpty(), key = { it.id }) { v ->
-                    EpisodeRow(v, wide, watched = user.ew.containsKey(v.id), progress = user.prog[v.id]?.let { ProgressEntry(v.id, it).fraction } ?: 0f) {
-                        play(v.id, "${m.name}  S${v.season} E${v.episode}", user.prog[v.id]?.let { (ProgressEntry(v.id, it).position * 1000).toLong() } ?: 0)
+                    items(meta?.episodes(activeSeason ?: 1).orEmpty(), key = { it.id }) { v ->
+                        val p = user.prog[v.id]?.let { ProgressEntry(v.id, it) }
+                        EpisodeRow(v, wide, watched = user.ew.containsKey(v.id), progress = p?.fraction ?: 0f,
+                            onSources = { epPicked = v.id; tab = "Sources" }) { onPlay(request(v.id, episodeTitle(v), p?.let { (it.position * 1000).toLong() } ?: 0)) }
                     }
                 }
-            }
-            val facts = listOfNotNull(
-                meta?.directors?.takeIf { it.isNotEmpty() }?.let { "Director" to it.joinToString(", ") },
-                meta?.writers?.takeIf { it.isNotEmpty() }?.let { "Writer" to it.joinToString(", ") },
-                meta?.country?.let { "Country" to it },
-            )
-            if (facts.isNotEmpty()) item {
-                Column(Modifier.padding(top = 30.dp)) {
-                    SectionTitle("Details")
-                    for ((k, v) in facts) {
-                        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) { Txt(k, T.body(K.muted), Modifier.width(110.dp)); Txt(v, T.body()) }
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(K.hairline))
-                    }
-                }
+                else -> item { SourcesTab(repo, prefs, m, sourceVideoId, ordered.firstOrNull { it.id == sourceVideoId }?.let { "Season ${it.season}, episode ${it.episode}" }, wide) { picked -> onPlay(request(sourceVideoId, ordered.firstOrNull { it.id == sourceVideoId }?.let(::episodeTitle) ?: m.name, 0, picked)) } }
             }
         }
         GlassButton(Ic.BACK, onBack, Modifier.padding(start = if (wide) 24.dp else 14.dp, top = if (wide) 20.dp else 34.dp))
@@ -158,14 +181,35 @@ fun DetailsScreen(repo: KinoraRepository, preview: MetaPreview, wide: Boolean, o
 }
 
 @Composable
-private fun EpisodeRow(v: Video, wide: Boolean, watched: Boolean, progress: Float, onClick: () -> Unit) {
-    Pressable(Modifier.padding(top = 14.dp).fillMaxWidth(), lift = 1.01f, onClick = onClick) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(K.RADIUS_CARD.dp)).background(Color(0x14FFFFFF)).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+private fun CastRow(repo: KinoraRepository, m: MetaPreview, meta: Meta?) {
+    val names = meta?.cast.orEmpty()
+    val photos by produceState<List<TmdbClient.Person>>(emptyList(), m.id) { value = repo.cast(m) }
+    val people = if (photos.isNotEmpty()) photos else names.take(24).map { TmdbClient.Person(it, null, null) }
+    if (people.isEmpty()) return
+    Column(Modifier.padding(top = 28.dp)) {
+        SectionTitle("Cast")
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            items(people) { p ->
+                Column(Modifier.width(88.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(72.dp).clip(CircleShape).background(K.surfaceHi), contentAlignment = Alignment.Center) {
+                        if (p.photo != null) Img(p.photo, Modifier.fillMaxSize()) else Txt(p.name.split(' ').take(2).mapNotNull { it.firstOrNull() }.joinToString(""), T.heading(K.muted))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Txt(p.name, T.small(K.text), maxLines = 2)
+                    if (p.role != null) Txt(p.role, T.tiny(), maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeRow(v: Video, wide: Boolean, watched: Boolean, progress: Float, onSources: () -> Unit, onPlay: () -> Unit) {
+    Pressable(Modifier.padding(top = 12.dp).fillMaxWidth(), lift = 1.01f, onClick = onPlay) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(K.RADIUS_CARD.dp)).background(Color(0x14FFFFFF)).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(if (wide) 200.dp else 128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
                 Img(v.thumbnail, Modifier.fillMaxSize())
-                if (progress > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x55FFFFFF))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(K.accent))
-                }
+                if (progress > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x55FFFFFF))) { Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(K.accent)) }
             }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -175,6 +219,44 @@ private fun EpisodeRow(v: Video, wide: Boolean, watched: Boolean, progress: Floa
                 Txt(v.title, T.heading(), maxLines = 1)
                 if (!v.overview.isNullOrBlank()) Txt(v.overview.orEmpty(), T.small(), Modifier.padding(top = 3.dp), maxLines = if (wide) 3 else 2)
             }
+            GlassButton(Ic.LIST, onSources, size = 38.dp)
+        }
+    }
+}
+
+/** the sources found for this title (or episode), best first; picking one plays exactly that one */
+@Composable
+private fun SourcesTab(repo: KinoraRepository, prefs: Prefs, m: MetaPreview, videoId: String, label: String?, wide: Boolean, onPick: (String) -> Unit) {
+    var done by remember(videoId) { mutableStateOf(false) }
+    val found by produceState<List<Stream>>(emptyList(), videoId) { repo.streams(m.type, videoId).collect { value = it }; done = true }
+    val ranked = remember(found) { repo.rank(found, prefs.rankPrefs(Clock.parseRuntime(m.runtime)), repo.netMbps.value) }
+    Column(Modifier.padding(top = 16.dp).then(if (wide) Modifier.width(760.dp) else Modifier.fillMaxWidth()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Txt(if (!done) "Looking for sources${label?.let { " · $it" }.orEmpty()} ... ${ranked.size} found" else "${ranked.size} sources${label?.let { " · $it" }.orEmpty()}, best first", T.small())
+        if (ranked.isEmpty() && done) Txt("No sources were found for this title.", T.body(K.muted), Modifier.padding(top = 10.dp))
+        for (r in ranked) SourceRow(r) { if (r.playable) onPick(streamKey(r.info.stream)) }
+        if (!done && ranked.isEmpty()) for (i in 0 until 3) Skeleton(Modifier.fillMaxWidth().height(64.dp))
+    }
+}
+
+@Composable
+fun SourceRow(r: Ranked, onClick: () -> Unit) {
+    val i = r.info
+    val badges = listOfNotNull(
+        if (i.height > 0) (if (i.height >= 2160) "4K" else "${i.height}p") else null,
+        i.codec.name.takeIf { it != "OTHER" },
+        when (i.hdr) { Hdr.DOLBY_VISION -> "Dolby Vision"; Hdr.HDR10_PLUS -> "HDR10+"; Hdr.HDR10 -> "HDR"; else -> null },
+        i.audio.firstOrNull()?.name?.replace('_', '-'),
+        i.sizeBytes?.let { val t = it / 100_000_000; "${t / 10}.${t % 10} GB" },
+        if (i.kind == SourceKind.TORRENT) "torrent" else null,
+    )
+    Pressable(Modifier.fillMaxWidth(), lift = 1.01f, onClick = onClick) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(if (r.playable) 0x14FFFFFF else 0x0AFFFFFF)).padding(14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                for (b in badges.take(4)) Tag(b)
+            }
+            Txt(i.stream.addonName + (i.stream.name?.let { "  —  " + it.replace('\n', ' ') } ?: ""), T.small(if (r.playable) K.text else K.faint), Modifier.padding(top = 8.dp), maxLines = 1)
+            if (!r.playable) Txt(r.notes.firstOrNull() ?: "cannot play here", T.tiny(K.danger), Modifier.padding(top = 3.dp))
+            else if (r.notes.isNotEmpty()) Txt(r.notes.first(), T.tiny(K.faint), Modifier.padding(top = 3.dp), maxLines = 1)
         }
     }
 }

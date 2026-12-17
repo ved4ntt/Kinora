@@ -111,12 +111,13 @@ fun KinoraApp(svc: PlatformServices, deepLink: StateFlow<String?>) {
                         when (r) {
                             is Route.TabRoute -> when (r.tab) {
                                 Tab.Home -> HomeScreen(repo, wide, ::open, ::resume)
+                                Tab.Explore -> ExploreScreen(repo, wide, ::open)
                                 Tab.Search -> SearchScreen(repo, wide, ::open)
                                 Tab.Library -> LibraryScreen(repo, wide, ::open)
                                 Tab.Settings -> SettingsScreen(repo, svc, prefs, wide) { authOpen = true }
                             }
-                            is Route.Details -> DetailsScreen(repo, r.preview, wide, { stack.removeLastOrNull() }) { stack.add(Route.Play(it)) }
-                            is Route.Play -> PlayerScreen(repo, svc, prefs, r.request) { stack.removeLastOrNull() }
+                            is Route.Details -> DetailsScreen(repo, prefs, r.preview, wide, { stack.removeLastOrNull() }, svc::openUrl) { stack.add(Route.Play(it)) }
+                            is Route.Play -> PlayerScreen(repo, svc, prefs, r.request, onBack = { stack.removeLastOrNull() }, onNext = { n -> stack.removeLastOrNull(); stack.add(Route.Play(n)) })
                         }
                     }
                 }
