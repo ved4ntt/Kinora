@@ -43,8 +43,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
 
+      - name: Read the version
+        id: v
+        run: echo "name=$(grep '^kinora.versionName=' native/gradle.properties | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+
       - name: Build the APK
-        run: gradle -p native :androidApp:assembleRelease "-Pkinora.versionName=0.5.${{ github.run_number }}" "-Pkinora.versionCode=$((300000 + ${{ github.run_number }}))"
+        run: gradle -p native :androidApp:assembleRelease "-Pkinora.versionCode=$((300000 + ${{ github.run_number }}))"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -54,6 +58,6 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v0.5.${{ github.run_number }}
-          name: Kinora Android 0.5.${{ github.run_number }}
+          tag_name: android-v${{ steps.v.outputs.name }}
+          name: Kinora Android ${{ steps.v.outputs.name }}
           files: native/androidApp/build/outputs/apk/release/*.apk

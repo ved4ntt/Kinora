@@ -52,9 +52,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
 
+      - name: Read the version
+        id: v
+        shell: bash
+        run: echo "name=$(grep '^kinora.versionName=' native/gradle.properties | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+
       - name: Build the app
         shell: bash
-        run: gradle -p native :desktopApp:createDistributable "-Pkinora.versionName=0.5.${{ github.run_number }}"
+        run: gradle -p native :desktopApp:createDistributable
 
       - name: Portable zip
         shell: pwsh
@@ -63,7 +68,7 @@ jobs:
       - name: Installer (best effort, needs WiX on the runner)
         continue-on-error: true
         shell: bash
-        run: gradle -p native :desktopApp:packageMsi "-Pkinora.versionName=0.5.${{ github.run_number }}"
+        run: gradle -p native :desktopApp:packageMsi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -75,8 +80,8 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: windows-v0.5.${{ github.run_number }}
-          name: Kinora Windows 0.5.${{ github.run_number }}
+          tag_name: windows-v${{ steps.v.outputs.name }}
+          name: Kinora Windows ${{ steps.v.outputs.name }}
           files: |
             Kinora-windows-portable.zip
             native/desktopApp/build/compose/binaries/main/msi/*.msi

@@ -2,6 +2,7 @@ package app.kinora.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +31,6 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isBackPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.WindowDraggableArea
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -83,7 +83,12 @@ fun main() {
             ) {
                 KinoraApp(services, noLink)
                 // thin drag strip + the three window buttons, kept minimal and out of the way
-                WindowDraggableArea(Modifier.fillMaxWidth().height(14.dp).align(Alignment.TopCenter)) { Box(Modifier.fillMaxSize()) }
+                // thin strip at the top that drags the frameless window (done by hand: the ready-made drag area is not available in this Compose version)
+                Box(
+                    Modifier.fillMaxWidth().height(14.dp).align(Alignment.TopCenter).pointerInput(Unit) {
+                        detectDragGestures { change, drag -> change.consume(); window.setLocation(window.x + drag.x.toInt(), window.y + drag.y.toInt()) }
+                    },
+                )
                 Row(Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlassButton(Ic.CHEVRON, { state.isMinimized = true }, size = 34.dp)
                     GlassButton(Ic.FULLSCREEN, { state.placement = if (state.placement == WindowPlacement.Maximized) WindowPlacement.Floating else WindowPlacement.Maximized }, size = 34.dp)
