@@ -60,4 +60,5 @@ jobs:
         with:
           tag_name: android-v${{ steps.v.outputs.name }}
           name: Kinora Android ${{ steps.v.outputs.name }}
+          overwrite_files: true
           files: native/androidApp/build/outputs/apk/release/*.apk
