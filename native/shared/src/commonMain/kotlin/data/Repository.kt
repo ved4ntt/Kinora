@@ -207,6 +207,33 @@ class KinoraRepository(private val svc: PlatformServices, val supabase: Supabase
         return found.flatten().distinctBy { it.key }
     }
 
+    private val searchCache = HashMap<String, List<MetaPreview>>()
+
+    /**
+     * Search that shows results as they arrive: every search catalog is asked at the same time and each answer is added to the list at once
+     * (best name matches first), so the first results appear in a fraction of a second and the slower sources fill in behind them.
+     */
+    fun searchFlow(query: String): Flow<List<MetaPreview>> = channelFlow {
+        val q = query.trim()
+        if (q.length < 2) { send(emptyList()); return@channelFlow }
+        searchCache[q.lowercase()]?.let { send(it); return@channelFlow }
+        val acc = ArrayList<MetaPreview>()
+        val lock = Mutex()
+        val low = q.lowercase()
+        fun score(m: MetaPreview): Int { val n = m.name.lowercase(); return if (n == low) 3 else if (n.startsWith(low)) 2 else if (n.contains(low)) 1 else 0 }
+        val jobs = AddonProtocol.searchCatalogs(_addons.value).take(10).map { ref ->
+            launch {
+                val items = AddonProtocol.parseMetas(json(ref.addon, "catalog", ref.catalog.type, ref.catalog.id, mapOf("search" to q), 8_000), ref.catalog.type)
+                if (items.isNotEmpty()) lock.withLock {
+                    for (i in items) if (acc.none { it.key == i.key }) acc.add(i)
+                    send(acc.sortedByDescending { score(it) }) // a stable sort: same score keeps the order of arrival
+                }
+            }
+        }
+        jobs.forEach { it.join() }
+        searchCache[low] = acc.sortedByDescending { score(it) }
+    }
+
     suspend fun meta(type: String, id: String): Meta? {
         metaCache["$type|$id"]?.let { return it }
         for (a in _addons.value.filter { AddonProtocol.supports(it, "meta", type, id) }) {

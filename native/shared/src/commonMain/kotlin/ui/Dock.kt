@@ -155,6 +155,3 @@ fun BottomDock(current: Tab, profileName: String, onSelect: (Tab) -> Unit, modif
         }
     }
 }
-
-@Suppress("unused")
-private val keepFill = Modifier.fillMaxWidth()
