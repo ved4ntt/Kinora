@@ -36,7 +36,7 @@ private fun stream(name: String, url: String? = "https://cdn.example/v.mkv", has
     Stream(name, null, null, url, null, hash, null, null, false, null, null, size, emptyMap(), emptyList(), addon, "A")
 
 fun main() {
-    jsonTests(); mimeTests(); protocolTests(); streamTests(); policyTests(); urlTests(); subtitleTests(); syncTests(); authTests()
+    jsonTests(); mimeTests(); m3uTests(); protocolTests(); streamTests(); policyTests(); urlTests(); subtitleTests(); syncTests(); authTests()
     println("core tests: $passed passed, $failures failed")
     if (failures > 0) kotlin.system.exitProcess(1)
 }
@@ -341,4 +341,17 @@ private fun mimeTests() {
     eq("remembers", HostMemory(mem.toJson()).variantFor("pengu.uk"), HeaderVariant.MINIMAL)
     check("forgets when the default works again", mem.record("pengu.uk", HeaderVariant.ORIGINAL)); check("gone", mem.variantFor("pengu.uk") == null)
     check("junk json is ignored", HostMemory("not json").variantFor("x") == null)
+}
+
+private fun m3uTests() {
+    val list = M3u.parse(
+        "#EXTM3U\r\n#EXTINF:-1 tvg-id=\"A.in\" tvg-logo=\"https://x/a.png\" group-title=\"News\",Channel A, HD\r\nhttps://h/a.m3u8\r\n" +
+            "#EXTINF:-1 tvg-logo=\"\" group-title=\"\",Plain\n#EXTVLCOPT:http-user-agent=Mozilla/5.0\n#EXTVLCOPT:http-referrer=https://r/\nhttp://h/b.m3u8\n" +
+            "#EXTINF:-1,No url\n#EXTINF:-1,Dup\nhttps://h/a.m3u8\nrtmp://not/http\n",
+    )
+    eq("channels", list.map { it.name }, listOf("Channel A, HD", "Plain"))
+    eq("logo", list[0].logo, "https://x/a.png"); eq("group", list[0].group, "News"); eq("empty logo is null", list[1].logo, null)
+    eq("vlc options become headers", list[1].headers, mapOf("User-Agent" to "Mozilla/5.0", "Referer" to "https://r/"))
+    eq("nothing in, nothing out", M3u.parse(""), emptyList())
+    eq("playlist link", M3u.playlistUrl("in"), "https://iptv-org.github.io/iptv/countries/in.m3u")
 }

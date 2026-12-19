@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -55,6 +56,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
@@ -98,6 +101,13 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     }
 
     LaunchedEffect(req) {
+        if (req.direct != null) {
+            // Live TV: one known link, nothing to search for
+            streams = listOf(req.direct); searching = false
+            val first = snapshotFlow { ranked.firstOrNull { it.playable } }.first { it != null }
+            if (controller == null && first != null) begin(first)
+            return@LaunchedEffect
+        }
         launch { repo.streams(req.preview.type, req.videoId).collect { streams = it }; searching = false }
         // the user chose one exact source in Details: start that one as soon as it is in the list
         if (req.pickKey != null) {
@@ -125,29 +135,50 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         if (st?.status == PlayStatus.ENDED && req.next != null) { delay(1_200); onNext(req.next) }
     }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    var mouse by remember { mutableStateOf(false) }
+    // the pointer handlers below live as long as the screen: they must always see the CURRENT controller, not the one from the first frame
+    val ctl by rememberUpdatedState(controller)
     LaunchedEffect(activity, st?.playing, showSources, showTracks) {
         visible = true
         if (st?.playing == true && !showSources && !showTracks) { delay(3_200); visible = false }
     }
 
+    // The picture is drawn first. Everything on top of it (controls, menus) lives in VideoOverlay: on Android that is the same screen; on Windows the
+    // video is a native window that always covers what Compose draws and takes the mouse, so the overlay is a transparent window above it.
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        engine?.Surface(Modifier.fillMaxSize())
+        VideoOverlay {
+        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Box(
-        Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusTarget()
+        Modifier.fillMaxSize().focusRequester(focus).focusTarget()
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 activity++
                 when (e.key) {
-                    Key.Spacebar, Key.K -> { c?.togglePlay(); true }
-                    Key.DirectionLeft, Key.J -> { c?.seekBy(-10_000); true }
-                    Key.DirectionRight, Key.L -> { c?.seekBy(10_000); true }
+                    Key.Spacebar, Key.K -> { ctl?.togglePlay(); true }
+                    Key.DirectionLeft, Key.J -> { ctl?.seekBy(-10_000); true }
+                    Key.DirectionRight, Key.L -> { ctl?.seekBy(10_000); true }
                     Key.Escape -> { onBack(); true }
                     else -> false
                 }
             }
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); activity++ } } }
-            .pointerInput(Unit) { detectTapGestures(onTap = { if (visible) visible = false else activity++ }, onDoubleTap = { x -> c?.seekBy(if (x.x < size.width / 2) -10_000L else 10_000L) }) },
+            // moving the pointer wakes the controls (mouse); a touch is handled by the tap below
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val e = awaitPointerEvent(PointerEventPass.Initial)
+                        mouse = e.changes.firstOrNull()?.type == PointerType.Mouse
+                        if (e.type == PointerEventType.Move) activity++
+                    }
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { if (!visible) { visible = true; activity++ } else if (mouse) ctl?.togglePlay() else visible = false },
+                    onDoubleTap = { x -> ctl?.seekBy(if (x.x < size.width / 2) -10_000L else 10_000L) },
+                )
+            },
     ) {
-        engine?.Surface(Modifier.fillMaxSize())
 
         // while nothing is on screen yet: the title breathes, and the user is told what is happening
         if (ui?.started != true) Loading(
@@ -179,6 +210,8 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             ranked = ranked, searching = searching, currentIndex = ui?.sourceIndex, failed = ui?.failed == true,
             onPick = { begin(it) }, onClose = { showSources = false }, modifier = Modifier.align(Alignment.Center),
         )
+    }
+        }
     }
 }
 

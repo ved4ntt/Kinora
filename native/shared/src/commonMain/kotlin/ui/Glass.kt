@@ -67,11 +67,15 @@ fun Modifier.glass(
 @Composable
 fun GlassPill(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(6.dp), content: @Composable () -> Unit) {
     Row(
-        modifier.glass(RoundedCornerShape(100.dp)).padding(padding),
+        modifier.dockGlass(RoundedCornerShape(100.dp)).padding(padding),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) { content() }
 }
+
+/** the glass of the docks: blur, sheen and edge as everywhere, plus a dark base so icons stay readable over bright posters */
+@Composable
+fun Modifier.dockGlass(shape: Shape): Modifier = this.glass(shape, 1.1f, blur = 30.dp).background(Color(0xA60A0C10), shape)
 
 /* ---------------------------------------------------------------- icons: simple 24x24 outlines drawn from path data */
 
@@ -101,6 +105,7 @@ enum class Ic(val d: String, val filled: Boolean = false, val width: Float = 1.8
     LIST("M8 6h12 M8 12h12 M8 18h12 M4 6h.01 M4 12h.01 M4 18h.01", width = 2.2f),
     COMPASS("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"),
     NEXT("M6 5l9 7-9 7z M18 5v14"),
+    TV("M4 7h16v11H4z M8.5 21h7 M9 3l3 4 3-4"),
     SPEED("M12 4a9 9 0 0 0-9 9c0 2 .6 3.8 1.7 5.3h14.6A9 9 0 0 0 12 4z M12 13l4-4"),
 }
 

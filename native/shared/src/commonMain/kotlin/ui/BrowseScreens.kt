@@ -50,6 +50,8 @@ sealed interface Route {
 data class PlayRequest(
     val preview: MetaPreview, val videoId: String, val title: String, val startMs: Long,
     val pickKey: String? = null, val next: PlayRequest? = null,
+    /** a link that is already known (Live TV): nothing is searched, this is played */
+    val direct: Stream? = null,
 )
 
 fun streamKey(s: Stream): String = s.url ?: s.infoHash ?: s.externalUrl ?: s.ytId ?: s.name.orEmpty()

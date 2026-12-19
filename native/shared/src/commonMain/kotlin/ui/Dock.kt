@@ -1,17 +1,15 @@
 package app.kinora.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,23 +20,41 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
 enum class Tab(val label: String, val ic: Ic) {
     Home("Home", Ic.HOME),
     Explore("Explore", Ic.COMPASS),
-    Search("Search", Ic.SEARCH),
+    Live("Live TV", Ic.TV),
     Library("Library", Ic.LIBRARY),
-    Settings("Settings", Ic.SETTINGS),
+    Settings("Profile", Ic.SETTINGS),
 }
+
+private val dockText = Color(0xCCF1EFEA)
+private val highlight = Color(0x33FFFFFF)
+private val glide = spring<Int>(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
 
 @Composable
 fun Avatar(name: String, size: Dp = 32.dp, modifier: Modifier = Modifier) {
@@ -48,53 +64,90 @@ fun Avatar(name: String, size: Dp = 32.dp, modifier: Modifier = Modifier) {
     ) { Txt((name.trim().firstOrNull() ?: 'K').uppercase(), T.tiny(Color(0xFF04100E))) }
 }
 
-/** Windows / wide screens: two floating glass pills at the top. The active item opens up into icon + name with a spring. */
+/**
+ * Windows / wide screens: a glass pill at the top left with icon + name for every page, and a highlight that glides to the page you open
+ * (it follows the measured position of each item, with a spring). On the right a search bar and your profile.
+ * Search here is a bar, not a page: the results open under it.
+ */
 @Composable
-fun TopDock(current: Tab, profileName: String, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(top = 16.dp, start = 24.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-        GlassPill {
-            for (t in listOf(Tab.Home, Tab.Explore, Tab.Search, Tab.Library)) DockItem(t.ic, t.label, current == t) { onSelect(t) }
-        }
-        Spacer(Modifier.weight(1f))
-        GlassPill {
-            DockItem(Tab.Settings.ic, Tab.Settings.label, current == Tab.Settings) { onSelect(Tab.Settings) }
-            Pressable(onClick = { onSelect(Tab.Settings) }) { Box(Modifier.padding(horizontal = 6.dp)) { Avatar(profileName, 34.dp) } }
-        }
-    }
-}
-
-@Composable
-private fun DockItem(ic: Ic, label: String, active: Boolean, onClick: () -> Unit) {
-    Pressable(onClick = onClick, lift = 1.05f) {
-        Row(
-            Modifier.height(44.dp).clip(RoundedCornerShape(100.dp))
-                .background(if (active) Color(0x24FFFFFF) else Color.Transparent)
-                .animateContentSize(spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow))
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(ic, if (active) K.text else K.muted, 22.dp)
-            AnimatedVisibility(active, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
-                Txt(label, T.body(), Modifier.padding(start = 9.dp), maxLines = 1)
+fun TopDock(current: Tab, profileName: String, query: String, onQuery: (String) -> Unit, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(top = 14.dp, start = 24.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+        GlassPill(padding = androidx.compose.foundation.layout.PaddingValues(5.dp)) {
+            val tabs = listOf(Tab.Home, Tab.Explore, Tab.Live, Tab.Library)
+            val pos = remember { mutableStateMapOf<Tab, Pair<Int, Int>>() }
+            val target = pos[current]
+            val x by animateIntAsState(target?.first ?: 0, glide)
+            val w by animateIntAsState(target?.second ?: 0, glide)
+            val density = LocalDensity.current
+            Box {
+                if (target != null && current in tabs) Box(Modifier.offset { IntOffset(x, 0) }.width(with(density) { w.toDp() }).height(42.dp).clip(RoundedCornerShape(100.dp)).background(highlight))
+                Row {
+                    for (t in tabs) {
+                        val active = t == current
+                        Pressable(Modifier.onGloballyPositioned { pos[t] = it.positionInParent().x.toInt() to it.size.width }, lift = 1.04f, onClick = { onSelect(t) }) {
+                            Row(Modifier.height(42.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(t.ic, if (active) K.text else dockText, 20.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Txt(t.label, T.body(if (active) K.text else dockText), maxLines = 1)
+                            }
+                        }
+                    }
+                }
             }
         }
+        Spacer(Modifier.weight(1f))
+        DockSearch(query, onQuery)
+        Spacer(Modifier.width(10.dp))
+        GlassPill(padding = androidx.compose.foundation.layout.PaddingValues(5.dp)) {
+            Pressable(onClick = { onSelect(Tab.Settings) }, lift = 1.08f) { Box(Modifier.padding(horizontal = 5.dp, vertical = 3.dp)) { Avatar(profileName, 34.dp) } }
+        }
+        Spacer(Modifier.width(128.dp)) // the window buttons sit in the corner: keep the dock clear of them
     }
 }
 
-/** Phones: one floating glass pill at the bottom; a glass "lens" slides under the selected icon. */
+/** the search bar of the top dock: a round button that opens up into a field while you use it */
+@Composable
+private fun DockSearch(query: String, onQuery: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    val width by animateDpAsState(if (open || query.isNotEmpty()) 320.dp else 54.dp, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
+    LaunchedEffect(open) { if (open) runCatching { focus.requestFocus() } }
+    Row(
+        Modifier.width(width).height(54.dp).dockGlass(RoundedCornerShape(100.dp))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open = true }.padding(horizontal = 17.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Ic.SEARCH, K.text, 20.dp)
+        if (open || query.isNotEmpty()) {
+            Box(Modifier.weight(1f).padding(start = 10.dp)) {
+                if (query.isEmpty()) Txt("Search movies and series", T.body(Color(0x99F1EFEA)), maxLines = 1)
+                BasicTextField(
+                    query, onQuery, Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { if (!it.isFocused && query.isEmpty()) open = false },
+                    singleLine = true, textStyle = T.body(), cursorBrush = SolidColor(K.accent),
+                )
+            }
+            if (query.isNotEmpty()) Pressable(onClick = { onQuery("") }) { Icon(Ic.CLOSE, dockText, 16.dp) }
+        }
+    }
+}
+
+/** Phones: one glass pill at the bottom, icon + name on every page, and a highlight that glides under the page you are on. */
 @Composable
 fun BottomDock(current: Tab, profileName: String, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
-    val tabs = listOf(Tab.Home, Tab.Explore, Tab.Search, Tab.Library, Tab.Settings)
-    val cell = 58.dp
-    val x by animateDpAsState(cell * tabs.indexOf(current), spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow))
-    Box(modifier.padding(bottom = 18.dp)) {
-        Box(Modifier.glass(RoundedCornerShape(100.dp)).padding(6.dp)) {
-            Box(Modifier.offset(x = x).size(cell, 54.dp).clip(RoundedCornerShape(100.dp)).background(Color(0x2AFFFFFF)))
-            Row(horizontalArrangement = Arrangement.Start) {
+    val tabs = Tab.entries
+    val cell = 64.dp
+    val x by animateDpAsState(cell * tabs.indexOf(current), spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow))
+    Box(modifier.padding(bottom = 16.dp)) {
+        Box(Modifier.dockGlass(RoundedCornerShape(100.dp)).padding(6.dp)) {
+            Box(Modifier.offset(x = x).size(cell, 56.dp).clip(RoundedCornerShape(100.dp)).background(highlight))
+            Row {
                 for (t in tabs) {
-                    Pressable(Modifier.width(cell).height(54.dp), lift = 1.06f, onClick = { onSelect(t) }) {
-                        Box(Modifier.width(cell).height(54.dp), contentAlignment = Alignment.Center) {
-                            if (t == Tab.Settings) Avatar(profileName, 28.dp) else Icon(t.ic, if (current == t) K.text else K.muted, 24.dp)
+                    val active = t == current
+                    Pressable(Modifier.width(cell).height(56.dp), lift = 1.06f, onClick = { onSelect(t) }) {
+                        Column(Modifier.width(cell).height(56.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            if (t == Tab.Settings) Avatar(profileName, 22.dp) else Icon(t.ic, if (active) K.text else dockText, 22.dp)
+                            Spacer(Modifier.height(3.dp))
+                            Txt(t.label, T.tiny(if (active) K.text else dockText), maxLines = 1)
                         }
                     }
                 }
@@ -102,3 +155,6 @@ fun BottomDock(current: Tab, profileName: String, onSelect: (Tab) -> Unit, modif
         }
     }
 }
+
+@Suppress("unused")
+private val keepFill = Modifier.fillMaxWidth()

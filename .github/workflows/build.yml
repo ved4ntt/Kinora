@@ -1,0 +1,143 @@
+name: Build
+
+# Kinora for Android (Kotlin + Jetpack Compose) and Windows (Kotlin + Compose Multiplatform, libmpv).
+# Both apps are built here and published together as ONE release, v<version from native/gradle.properties>.
+on:
+  push:
+    branches: [main, master]
+    paths: ['native/**', 'assets/**', '.github/workflows/build.yml']
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+
+      - name: Unit tests of the shared core
+        run: bash native/tools/run_core_tests.sh
+
+      - name: Icons, logo mark and fonts from assets/kinora-source.png
+        run: |
+          pip install pillow numpy fonttools
+          python native/tools/prepare_assets.py
+
+      - name: Release key (only if the secrets exist; otherwise the debug key signs the APK)
+        env:
+          KS_B64: ${{ secrets.KINORA_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/kinora.jks"
+            echo "KINORA_KEYSTORE=$RUNNER_TEMP/kinora.jks" >> "$GITHUB_ENV"
+            echo "KINORA_KEYSTORE_PASSWORD=${{ secrets.KINORA_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "KINORA_KEY_ALIAS=${{ secrets.KINORA_KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "KINORA_KEY_PASSWORD=${{ secrets.KINORA_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+          fi
+
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.3' }
+
+      - name: Build the APK
+        run: gradle -p native :androidApp:assembleRelease "-Pkinora.versionCode=$((300000 + ${{ github.run_number }}))"
+
+      - name: Name the file
+        run: |
+          V=$(grep '^kinora.versionName=' native/gradle.properties | cut -d= -f2)
+          mkdir -p out && cp native/androidApp/build/outputs/apk/release/*.apk "out/Kinora-$V.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kinora-android
+          path: out/*.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+
+      - name: Icons, logo mark and fonts from assets/kinora-source.png
+        shell: bash
+        run: |
+          pip install pillow numpy fonttools
+          python native/tools/prepare_assets.py
+
+      # libmpv must be an LGPL build (the default GPL builds would force Kinora to be GPL). zhongfly/mpv-winbuild publishes one as
+      # mpv-dev-lgpl-x86_64-*.7z. It is shipped as a separate, replaceable DLL next to the app. See native/docs/LICENSES.md.
+      # Releases there are deleted after a while: for a permanent build, mirror the archive into a release of your own repo and change the URL.
+      - name: libmpv (LGPL build)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $rel = Invoke-RestMethod https://api.github.com/repos/zhongfly/mpv-winbuild/releases/latest -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }
+          $asset = $rel.assets | Where-Object { $_.name -match '^mpv-dev-lgpl-x86_64-\d' } | Select-Object -First 1
+          if (-not $asset) { throw "no LGPL libmpv archive in release $($rel.tag_name)" }
+          Invoke-WebRequest $asset.browser_download_url -OutFile mpv-dev.7z
+          Write-Host "libmpv archive: $($asset.name)  sha256: $((Get-FileHash mpv-dev.7z).Hash)"
+          7z x mpv-dev.7z -ompv-dev | Out-Null
+          $dll = Get-ChildItem mpv-dev -Recurse -Filter 'libmpv-2.dll' | Select-Object -First 1
+          if (-not $dll) { throw "libmpv-2.dll not found in the archive" }
+          $dest = 'native/desktopApp/resources/windows-x64'
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          Copy-Item $dll.FullName $dest
+          Invoke-WebRequest https://raw.githubusercontent.com/mpv-player/mpv/master/LICENSE.LGPL -OutFile "$dest/LICENSE.mpv-LGPL.txt"
+          "Source of this libmpv build: https://github.com/zhongfly/mpv-winbuild (release $($rel.tag_name)). Replace libmpv-2.dll with any compatible LGPL build." | Out-File "$dest/libmpv-SOURCE.txt"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.3' }
+
+      - name: Build the app
+        shell: bash
+        run: gradle -p native :desktopApp:createDistributable
+
+      - name: Portable zip
+        shell: bash
+        run: |
+          V=$(grep '^kinora.versionName=' native/gradle.properties | cut -d= -f2)
+          mkdir -p out
+          powershell -NoProfile -Command "Compress-Archive -Path native/desktopApp/build/compose/binaries/main/app/Kinora -DestinationPath out/Kinora-$V-windows-portable.zip"
+
+      - name: Installer (best effort, needs WiX on the runner)
+        continue-on-error: true
+        shell: bash
+        run: |
+          gradle -p native :desktopApp:packageMsi
+          V=$(grep '^kinora.versionName=' native/gradle.properties | cut -d= -f2)
+          cp native/desktopApp/build/compose/binaries/main/msi/*.msi "out/Kinora-$V-windows-setup.msi"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kinora-windows
+          path: out/*
+
+  release:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the version
+        id: v
+        run: echo "name=$(grep '^kinora.versionName=' native/gradle.properties | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: One release with both apps
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.name }}
+          name: Kinora ${{ steps.v.outputs.name }}
+          body: |
+            Android: `Kinora-${{ steps.v.outputs.name }}.apk`
+            Windows: `Kinora-${{ steps.v.outputs.name }}-windows-portable.zip` (unzip and run Kinora.exe) or the `.msi` installer
+          files: dist/*
