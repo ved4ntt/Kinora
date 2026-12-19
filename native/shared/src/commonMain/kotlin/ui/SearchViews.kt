@@ -1,12 +1,11 @@
 package app.kinora.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
@@ -19,12 +18,15 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.kinora.core.MetaPreview
 import app.kinora.data.KinoraRepository
@@ -90,7 +92,18 @@ fun SearchDropdown(state: SearchState, query: String, onOpen: (MetaPreview) -> U
     }
 }
 
-@Suppress("unused")
-private val keepSizes = Modifier.fillMaxSize().fillMaxWidth()
-@Suppress("unused")
-private val keepSpacer = @Composable { Spacer(Modifier) }
+/** the search field of the phone's Explore page */
+@Composable
+fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().height(52.dp).dockGlass(RoundedCornerShape(100.dp)).padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(Ic.SEARCH, K.text, 20.dp)
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) Txt("Search movies and series", T.body(Color(0x99F1EFEA)), maxLines = 1)
+            BasicTextField(query, onQuery, Modifier.fillMaxWidth(), singleLine = true, textStyle = T.body(), cursorBrush = SolidColor(K.accent))
+        }
+        if (query.isNotEmpty()) Pressable(onClick = { onQuery("") }) { Icon(Ic.CLOSE, K.muted, 18.dp) }
+    }
+}

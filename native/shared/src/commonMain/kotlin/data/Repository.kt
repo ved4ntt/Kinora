@@ -4,7 +4,9 @@ import app.kinora.core.Addon
 import app.kinora.core.AddonManifest
 import app.kinora.core.AddonProtocol
 import app.kinora.core.CatalogRef
+import app.kinora.core.Channel
 import app.kinora.core.Json
+import app.kinora.core.M3u
 import app.kinora.core.Meta
 import app.kinora.core.MetaPreview
 import app.kinora.core.RankPrefs
@@ -207,6 +209,21 @@ class KinoraRepository(private val svc: PlatformServices, val supabase: Supabase
         return found.flatten().distinctBy { it.key }
     }
 
+    private val channelCache = HashMap<String, List<Channel>>()
+
+    /** the country the Live TV page opens with */
+    var liveCountry: String
+        get() = store.get("livecountry") ?: "in"
+        set(v) { store.put("livecountry", v) }
+
+    /** the channels of one country (public iptv-org playlists); empty when the list cannot be loaded */
+    suspend fun channels(country: String): List<Channel> {
+        channelCache[country]?.let { return it }
+        val r = try { t.request("GET", M3u.playlistUrl(country), emptyMap(), null, 25_000) } catch (e: Exception) { return emptyList() }
+        if (!r.ok) return emptyList()
+        return M3u.parse(r.body).also { if (it.isNotEmpty()) channelCache[country] = it }
+    }
+
     private val searchCache = HashMap<String, List<MetaPreview>>()
 
     /**
@@ -301,7 +318,7 @@ class KinoraRepository(private val svc: PlatformServices, val supabase: Supabase
 
     /** same record the website writes: key = episode id for series, title id for films */
     fun saveProgress(m: MetaPreview, videoId: String?, positionMs: Long, durationMs: Long) {
-        if (durationMs <= 0 || positionMs < 0) return
+        if (durationMs <= 0 || positionMs < 0 || m.type == "tv") return
         val entry = mapOf("type" to m.type, "id" to m.id, "vid" to videoId, "name" to m.name, "poster" to m.poster, "label" to "",
             "t" to positionMs / 1000.0, "d" to durationMs / 1000.0)
         _user.update { it.withProgress(videoId ?: m.id, entry, svc.nowMs()) }
