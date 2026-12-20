@@ -129,18 +129,10 @@ private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Bool
             picked += (repo.cachedCatalog(r) ?: repo.catalog(r)).filter { !it.background.isNullOrBlank() && (it.imdbRating?.toDoubleOrNull() ?: 0.0) >= 6.5 }
             if (picked.size >= 8) break
         }
-        value = picked.distinctBy { it.key }.take(7)
+        value = picked.distinctBy { it.key }.take(6)
     }
-    val slideMs = 7500
-    var index by remember { mutableIntStateOf(0) }
-    val fill = remember { Animatable(0f) }
-    LaunchedEffect(items.size, index) {
-        if (items.size < 2) return@LaunchedEffect
-        fill.snapTo(0f)
-        fill.animateTo(1f, tween(slideMs, easing = LinearEasing))
-        index = (index + 1) % items.size
-    }
-    val h = if (wide) 580.dp else 650.dp
+    var index by remember { mutableIntStateOf(0) } // no auto-rotation: the rail is how you move between titles
+    val h = if (wide) 580.dp else 700.dp
     Box(Modifier.fillMaxWidth().height(h)) {
         val m = items.getOrNull(index)
         if (m == null) { Skeleton(Modifier.fillMaxSize()); return@Box }
@@ -155,7 +147,7 @@ private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Bool
         // the info card
         Column(
             Modifier.align(if (wide) Alignment.BottomStart else Alignment.BottomCenter)
-                .padding(start = if (wide) 32.dp else 14.dp, end = if (wide) 0.dp else 14.dp, bottom = if (wide) 40.dp else 118.dp)
+                .padding(start = if (wide) 32.dp else 14.dp, end = if (wide) 0.dp else 14.dp, bottom = if (wide) 40.dp else 156.dp)
                 .then(if (wide) Modifier.width(520.dp) else Modifier.fillMaxWidth())
                 .glass(RoundedCornerShape(28.dp), 0.85f, blur = 28.dp).padding(22.dp),
         ) {
@@ -168,9 +160,11 @@ private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Bool
                         Tag(if (cur.type == "series") "Series" else "Film")
                         cur.genres.firstOrNull()?.let { Tag(it) }
                         (cur.year ?: cur.releaseInfo)?.let { Txt(it, T.small(K.text)) }
-                        cur.runtime?.let { Txt(it, T.small(K.muted)) }
-                        Spacer(Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         ImdbChip(cur.imdbRating)
+                        cur.runtime?.let { Txt(it, T.small(K.muted), maxLines = 1) }
                     }
                     if (!cur.description.isNullOrBlank()) {
                         Spacer(Modifier.height(10.dp))
@@ -187,25 +181,25 @@ private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Bool
 
         // the rail
         if (items.size > 1) {
-            if (wide) Column(Modifier.align(Alignment.CenterEnd).padding(end = 32.dp, top = 60.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items.forEachIndexed { i, it -> RailThumb(it, i == index, fill.value) { index = i } }
+            if (wide) Column(Modifier.align(Alignment.CenterEnd).padding(end = 32.dp, top = 70.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items.forEachIndexed { i, it -> RailThumb(it, i == index) { index = i } }
             } else LazyRow(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp), contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) { itemsIndexed(items) { i, it -> RailThumb(it, i == index, fill.value) { index = i } } }
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp), contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) { itemsIndexed(items) { i, it -> RailThumb(it, i == index) { index = i } } }
         }
     }
 }
 
 @Composable
-private fun RailThumb(m: MetaPreview, active: Boolean, fill: Float, onClick: () -> Unit) {
-    val w by animateDpAsState(if (active) 74.dp else 54.dp, tween(260))
+private fun RailThumb(m: MetaPreview, active: Boolean, onClick: () -> Unit) {
+    val w by animateDpAsState(if (active) 60.dp else 44.dp, tween(260))
     Pressable(onClick = onClick, lift = 1.05f) {
         Column {
             Box(Modifier.width(w).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).then(if (active) Modifier.border(1.5.dp, Color.White.copy(0.9f), RoundedCornerShape(12.dp)) else Modifier.alpha(0.7f))) {
                 Img(m.poster ?: m.background, Modifier.fillMaxSize())
             }
             Box(Modifier.padding(top = 5.dp).width(w).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x40FFFFFF))) {
-                if (active) Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(K.accent))
+                if (active) Box(Modifier.fillMaxHeight().fillMaxWidth().background(K.accent))
             }
         }
     }

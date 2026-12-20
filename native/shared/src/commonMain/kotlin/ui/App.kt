@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -60,6 +61,7 @@ fun KinoraApp(svc: PlatformServices, deepLink: StateFlow<String?>) {
         val haze = rememberHazeState()
         val stack = remember { mutableStateListOf<Route>(Route.TabRoute(Tab.Home)) }
         var authOpen by remember { mutableStateOf(false) }
+        var query by remember { mutableStateOf("") }
         var splash by remember { mutableStateOf(true) }
         val session by supa.session.collectAsState()
         val name by repo.profileName.collectAsState()
@@ -112,7 +114,7 @@ fun KinoraApp(svc: PlatformServices, deepLink: StateFlow<String?>) {
                             is Route.TabRoute -> when (r.tab) {
                                 Tab.Home -> HomeScreen(repo, wide, ::open, ::resume)
                                 Tab.Explore -> ExploreScreen(repo, wide, ::open)
-                                Tab.Search -> SearchScreen(repo, wide, ::open)
+                                Tab.Live -> LiveScreen(repo, wide) { stack.add(Route.Play(it)) }
                                 Tab.Library -> LibraryScreen(repo, wide, ::open)
                                 Tab.Settings -> SettingsScreen(repo, svc, prefs, wide) { authOpen = true }
                             }
@@ -123,9 +125,13 @@ fun KinoraApp(svc: PlatformServices, deepLink: StateFlow<String?>) {
                 }
 
                 if (top is Route.TabRoute) {
-                    val select: (Tab) -> Unit = { t -> stack.clear(); stack.add(Route.TabRoute(t)) }
-                    if (wide) TopDock(top.tab, name, select, Modifier.align(Alignment.TopCenter))
-                    else BottomDock(top.tab, name, select, Modifier.align(Alignment.BottomCenter))
+                    val select: (Tab) -> Unit = { t -> query = ""; stack.clear(); stack.add(Route.TabRoute(t)) }
+                    if (wide) {
+                        TopDock(top.tab, name, query, { query = it }, select, Modifier.align(Alignment.TopCenter))
+                        // Windows: search is a bar in the dock; the results open under it as you type, best matches first
+                        val found by searchState(repo, query)
+                        if (query.trim().length >= 2) SearchDropdown(found, query, { m -> query = ""; open(m) }, Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 148.dp))
+                    } else BottomDock(top.tab, name, select, Modifier.align(Alignment.BottomCenter))
                 }
 
                 AnimatedVisibility(authOpen, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {

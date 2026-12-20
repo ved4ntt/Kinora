@@ -121,8 +121,8 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
 fun ImdbChip(rating: String?) {
     if (rating.isNullOrBlank()) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.clip(RoundedCornerShape(4.dp)).background(K.imdb).padding(horizontal = 5.dp, vertical = 1.dp)) { Txt("IMDb", T.tiny(Color.Black)) }
-        Txt(rating, T.small(K.imdb))
+        Box(Modifier.clip(RoundedCornerShape(4.dp)).background(K.imdb).padding(horizontal = 5.dp, vertical = 1.dp)) { Txt("IMDb", T.tiny(Color.Black), maxLines = 1) }
+        Txt(rating, T.small(K.imdb), maxLines = 1)
     }
 }
 
