@@ -82,8 +82,8 @@ class SupabaseClient(private val t: HttpTransport, private val store: KeyValueSt
         return s
     }
 
-    fun googleUrl(): String =
-        "$url/auth/v1/authorize?provider=google&redirect_to=" + app.kinora.core.AddonProtocol.encodeUriComponent(KinoraConfig.OAUTH_REDIRECT)
+    fun googleUrl(redirect: String = KinoraConfig.OAUTH_REDIRECT): String =
+        "$url/auth/v1/authorize?provider=google&redirect_to=" + app.kinora.core.AddonProtocol.encodeUriComponent(redirect)
 
     /** called with the link the browser returned to; true when it signed the user in */
     fun completeOAuth(link: String): Boolean {

@@ -53,6 +53,15 @@ interface PlatformServices {
     /** the player screen asks for landscape (Android); other platforms ignore it */
     fun setPlayerLandscape(on: Boolean) {}
 
+    /** where the browser sends the user back after "Continue with Google" */
+    val oauthRedirect: String get() = KinoraConfig.OAUTH_REDIRECT
+
+    /**
+     * Opens Google sign-in. Windows returns the link the browser came back with (see DesktopServices); Android returns null because the browser
+     * comes back through the app's own link, which MainActivity hands to KinoraApp.
+     */
+    suspend fun googleSignIn(authUrl: String): String? { openUrl(authUrl); return null }
+
     /** Google sign-in opens the browser and comes back through a link (Android). Windows uses e-mail sign-in for now. */
     val supportsGoogleSignIn: Boolean
     fun nowMs(): Long

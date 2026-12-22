@@ -14,6 +14,13 @@ import app.kinora.player.MpvLibrary
 import app.kinora.player.PlayerEngine
 import java.awt.GraphicsEnvironment
 import java.io.File
+import java.net.InetSocketAddress
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** settings and cached data in %APPDATA%\Kinora\store.json */
 class FileStore(private val file: File) : KeyValueStore {
@@ -48,12 +55,43 @@ actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
     }
 }
 
+// the page the browser lands on after Google: Supabase puts the tokens after a "#", which no server ever receives, so the page sends them back itself
+private const val GOOGLE_PAGE = "<!doctype html><meta charset=\"utf-8\"><title>Kinora</title><body style=\"margin:0;display:grid;place-items:center;height:100vh;background:#07080b;color:#f1efea;font-family:Segoe UI,sans-serif\"><p id=\"m\">Signing in ...</p><script>var h=location.hash.slice(1);var m=document.getElementById('m');if(h){fetch('/token?'+h).then(function(){m.textContent='You are signed in. You can close this tab and go back to Kinora.'})}else{m.textContent='Sign-in did not finish. Go back to Kinora and try again.'}</script>"
+
 class DesktopServices(dataDir: File) : PlatformServices {
     override val platform = Platform.WINDOWS
     override val transport: HttpTransport = createTransport()
     override val store: KeyValueStore = FileStore(File(dataDir, "store.json"))
     override val appVersion: String = System.getProperty("kinora.version") ?: "2.0.0"
-    override val supportsGoogleSignIn = false
+    override val supportsGoogleSignIn = true
+    override val oauthRedirect = "http://127.0.0.1:53682/auth"
+
+    /**
+     * Google sign-in on Windows: the browser goes to Google through Supabase and comes back to a tiny web server that listens on this PC only
+     * (127.0.0.1:53682, open for at most three minutes). That address must be in Supabase > Authentication > URL Configuration > Redirect URLs.
+     */
+    override suspend fun googleSignIn(authUrl: String): String? = withContext(Dispatchers.IO) {
+        val answer = CompletableDeferred<String?>()
+        val server = try { HttpServer.create(InetSocketAddress("127.0.0.1", 53682), 0) } catch (e: Exception) { return@withContext null }
+        fun reply(ex: HttpExchange, html: String) {
+            val bytes = html.toByteArray()
+            ex.responseHeaders.add("Content-Type", "text/html; charset=utf-8")
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/auth") { ex -> reply(ex, GOOGLE_PAGE) }
+        server.createContext("/token") { ex ->
+            answer.complete("http://127.0.0.1:53682/auth#" + (ex.requestURI.rawQuery ?: ""))
+            reply(ex, "ok")
+        }
+        server.start()
+        try {
+            openUrl(authUrl)
+            withTimeoutOrNull(180_000) { answer.await() }
+        } finally {
+            server.stop(0)
+        }
+    }
 
     override fun nowMs() = System.currentTimeMillis()
 

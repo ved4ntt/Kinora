@@ -200,7 +200,16 @@ fun AuthScreen(repo: KinoraRepository, svc: PlatformServices, onDone: () -> Unit
                     busy = false
                 }
             }
-            if (svc.supportsGoogleSignIn) Pressable(onClick = { svc.openUrl(repo.supabase.googleUrl()) }) {
+            if (svc.supportsGoogleSignIn) Pressable(onClick = {
+                scope.launch {
+                    error = null
+                    // Windows: the browser's answer comes back here. Android: it comes back through the app's own link and is handled in KinoraApp.
+                    val link = svc.googleSignIn(repo.supabase.googleUrl(svc.oauthRedirect))
+                    if (link != null) {
+                        if (repo.supabase.completeOAuth(link)) { repo.sync(); repo.loadAddons(); onDone() } else error = "Google sign-in did not finish"
+                    }
+                }
+            }) {
                 Box(Modifier.fillMaxWidth().height(50.dp).glass(RoundedCornerShape(100.dp), 0.8f, blur = 14.dp), contentAlignment = Alignment.Center) { Txt("Continue with Google", T.body()) }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
