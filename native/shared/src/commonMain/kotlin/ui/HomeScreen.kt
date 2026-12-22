@@ -47,6 +47,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.runtime.mutableStateOf
 import app.kinora.core.CatalogRef
 import app.kinora.core.MetaPreview
 import app.kinora.core.ProgressEntry
@@ -74,17 +78,13 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
         if (cont.isNotEmpty()) item(key = "continue") {
             Column(Modifier.padding(top = 10.dp, bottom = 26.dp)) {
                 SectionTitle("Continue watching", Modifier.padding(start = pad))
-                LazyRow(contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(cont, key = { it.key }) { WideCard(it, if (wide) 340.dp else 258.dp) { onResume(it) } }
-                }
+                CardRow(cont, pad) { WideCard(it, if (wide) 340.dp else 258.dp) { onResume(it) } }
             }
         }
         if (saved.isNotEmpty()) item(key = "mylist") {
             Column(Modifier.padding(bottom = 26.dp)) {
                 SectionTitle("Your list", Modifier.padding(start = pad))
-                LazyRow(contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(saved, key = { it.key }) { PosterCard(it, posterW) { onOpen(it) } }
-                }
+                CardRow(saved, pad) { PosterCard(it, posterW) { onOpen(it) } }
             }
         }
         items(rows, key = { it.addon.url + "|" + it.catalog.type + "|" + it.catalog.id }) { ref -> CatalogRow(repo, ref, pad, posterW, onOpen) }
@@ -102,12 +102,10 @@ private fun CatalogRow(repo: KinoraRepository, ref: CatalogRef, pad: Dp, posterW
         SectionTitle(ref.title, Modifier.padding(start = pad))
         if (list == null) {
             Row(Modifier.padding(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                repeat(6) { Skeleton(Modifier.width(posterW).aspectRatio(2f / 3f)) }
+                repeat(6) { Skeleton(Modifier.width(posterW * 1.7f).aspectRatio(16f / 9f)) }
             }
         } else {
-            LazyRow(contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(list, key = { it.key }) { PosterCard(it, posterW) { onOpen(it) } }
-            }
+            CardRow(list, pad) { PosterCard(it, posterW) { onOpen(it) } }
         }
     }
 }
@@ -136,7 +134,12 @@ private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Bool
     // moves on by itself every 8 seconds; picking a title on the rail restarts the wait
     LaunchedEffect(index, items.size) { if (items.size > 1) { delay(8_000); index = (index + 1) % items.size } }
     val h = if (wide) 580.dp else 700.dp
-    Box(Modifier.fillMaxWidth().height(h)) {
+    var dx by remember { mutableStateOf(0f) }
+    val swipe = rememberDraggableState { dx += it }
+    Box(Modifier.fillMaxWidth().height(h).draggable(swipe, Orientation.Horizontal, onDragStopped = {
+        if (items.size > 1 && (dx > 60f || dx < -60f)) index = (index + if (dx < 0) 1 else items.size - 1) % items.size
+        dx = 0f
+    })) {
         val m = items.getOrNull(index)
         if (m == null) { Skeleton(Modifier.fillMaxSize()); return@Box }
         Crossfade(m, animationSpec = tween(750)) { cur ->

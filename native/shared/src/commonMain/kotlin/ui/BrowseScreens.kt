@@ -120,7 +120,7 @@ fun LibraryScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -
         Txt("Library", T.display(), Modifier.padding(horizontal = pad, vertical = 8.dp))
         if (items.isEmpty()) Empty("Titles you save show up here, on every device.")
         else LazyVerticalGrid(
-            GridCells.Adaptive(if (wide) 150.dp else 112.dp), contentPadding = PaddingValues(start = pad, end = pad, top = 18.dp, bottom = 150.dp),
+            GridCells.Adaptive(if (wide) 202.dp else 151.dp), contentPadding = PaddingValues(start = pad, end = pad, top = 18.dp, bottom = 150.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(items, key = { it.key }) { m ->

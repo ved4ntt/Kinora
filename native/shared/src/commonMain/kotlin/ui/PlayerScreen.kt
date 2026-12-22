@@ -75,6 +75,7 @@ import app.kinora.data.PlatformServices
 import app.kinora.data.Prefs
 import app.kinora.player.PlayStatus
 import app.kinora.player.PlayerController
+import app.kinora.ui.Chip
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -96,10 +97,11 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     val ranked by remember { derivedStateOf { repo.rank(streams, rankPrefs, repo.netMbps.value) } }
 
     fun begin(first: Ranked) {
+        val at = controller?.engine?.value?.state?.value?.positionMs?.takeIf { it > 0 } ?: req.startMs // switching source keeps your place
         controller?.release()
         val order = listOf(first) + ranked.filter { it.playable && it !== first }.sortedByDescending { it.info.height == first.info.height }
         val seriesVid = if (req.videoId != req.preview.id) req.videoId else null
-        controller = PlayerController(svc, scope, order, req.startMs, emptyList()) { pos, dur -> repo.saveProgress(req.preview, seriesVid, pos, dur) }.also { it.start() }
+        controller = PlayerController(svc, scope, order, at, emptyList()) { pos, dur -> repo.saveProgress(req.preview, seriesVid, pos, dur) }.also { it.start() }
         showSources = false
     }
 
@@ -133,6 +135,8 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     val engine = c?.engine?.collectAsState()?.value
     val st = ui?.state
     val segments by produceState(emptyList<Triple<String, Long, Long>>(), req.videoId) { value = repo.segments(req.videoId) }
+    var showQuality by remember { mutableStateOf(false) }
+    var audioPanel by remember { mutableStateOf(false) }
     var speed by remember { mutableStateOf(1f) }
     val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
     fun stepSpeed(by: Int) {
@@ -149,9 +153,9 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     var mouse by remember { mutableStateOf(false) }
     // the pointer handlers below live as long as the screen: they must always see the CURRENT controller, not the one from the first frame
     val ctl by rememberUpdatedState(controller)
-    LaunchedEffect(activity, st?.playing, showSources, showTracks) {
+    LaunchedEffect(activity, st?.playing, showSources, showTracks, showQuality) {
         visible = true
-        if (st?.playing == true && !showSources && !showTracks) { delay(3_200); visible = false }
+        if (st?.playing == true && !showSources && !showTracks && !showQuality) { delay(3_200); visible = false }
     }
 
     // The picture is drawn first. Everything on top of it (controls, menus) lives in VideoOverlay: on Android that is the same screen; on Windows the
@@ -213,7 +217,10 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                 title = req.title, playing = st?.playing == true, position = st?.positionMs ?: 0, duration = st?.durationMs ?: 0, buffered = st?.bufferedMs ?: 0,
                 info = listOfNotNull(st?.videoInfo, ui?.engine?.name?.lowercase()).joinToString("  ·  "),
                 onBack = onBack, onToggle = { c?.togglePlay() }, onSeekBy = { c?.seekBy(it) }, onSeek = { c?.seekTo(it) },
-                onSources = { showSources = true; showTracks = false }, onTracks = { showTracks = !showTracks; showSources = false },
+                onSources = { showSources = true; showTracks = false }, onTracks = { showTracks = audioPanel || !showTracks; audioPanel = false; showSources = false; showQuality = false },
+                onAudio = { showTracks = !audioPanel || !showTracks; audioPanel = true; showQuality = false },
+                onQuality = { showQuality = !showQuality; showTracks = false },
+                episode = req.videoId.split(":").let { if (it.size == 3) "S${it[1]} · E${it[2]}" else "" },
                 hasNext = req.next != null, onNext = { req.next?.let(onNext) },
                 speed = speed, onSpeed = { stepSpeed(1) },
             )
@@ -227,7 +234,14 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             }
         }
 
+        if (showQuality) Column(Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 80.dp).width(230.dp).glass(RoundedCornerShape(22.dp), 1f).padding(12.dp)) {
+            // the best source of each quality
+            for (r in ranked.filter { it.playable && it.info.height > 0 }.distinctBy { it.info.height }.sortedByDescending { it.info.height }) {
+                TrackRow((if (r.info.height >= 2160) "4K" else "${r.info.height}p") + (r.info.sizeBytes?.let { "  " + gb(it) } ?: ""), false) { showQuality = false; begin(r) }
+            }
+        }
         if (showTracks && st != null) TracksPanel(
+            audioPanel,
             st.audioTracks, st.subtitleTracks, { engine?.selectAudio(it) }, { engine?.selectSubtitle(it) }, { showTracks = false },
             Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 20.dp),
         )
@@ -257,28 +271,33 @@ private fun Controls(
     title: String, playing: Boolean, position: Long, duration: Long, buffered: Long, info: String,
     onBack: () -> Unit, onToggle: () -> Unit, onSeekBy: (Long) -> Unit, onSeek: (Long) -> Unit, onSources: () -> Unit, onTracks: () -> Unit,
     hasNext: Boolean, onNext: () -> Unit, speed: Float, onSpeed: () -> Unit,
+    episode: String, onAudio: () -> Unit, onQuality: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent))))
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(190.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(280.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             GlassButton(Ic.BACK, onBack)
-            Column(Modifier.weight(1f)) { Txt(title, T.heading(), maxLines = 1); if (info.isNotBlank()) Txt(info, T.tiny()) }
-            GlassButton(Ic.LIST, onSources)
-            GlassButton(Ic.CC, onTracks)
-            if (hasNext) GlassButton(Ic.NEXT, onNext)
-        }
-        Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(34.dp), verticalAlignment = Alignment.CenterVertically) {
-            Pressable(onClick = { onSeekBy(-10_000) }) { Icon(Ic.REWIND, K.text, 34.dp) }
-            Pressable(onClick = onToggle) { Box(Modifier.size(74.dp).glass(CircleShape, 1f), contentAlignment = Alignment.Center) { Icon(if (playing) Ic.PAUSE else Ic.PLAY, K.text, 32.dp) } }
-            Pressable(onClick = { onSeekBy(10_000) }) { Icon(Ic.FORWARD, K.text, 34.dp) }
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 26.dp)) {
+            Txt(listOf(episode, info).filter { it.isNotBlank() }.joinToString("  ·  "), T.small(K.muted), maxLines = 1)
+            Txt(title, T.display(), maxLines = 1)
             SeekBar(position, duration, buffered, onSeek)
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Txt(Clock.clock(position / 1000), T.small(K.text))
-                Pressable(onClick = onSpeed) { Txt(if (speed == 1f) "1x" else "${speed}x", T.small(K.accent)) }
+                Pressable(onClick = { onSeekBy(-10_000) }) { Icon(Ic.REWIND, K.text, 24.dp) }
+                Pressable(onClick = onToggle) { Icon(if (playing) Ic.PAUSE else Ic.PLAY, K.text, 30.dp) }
+                Pressable(onClick = { onSeekBy(10_000) }) { Icon(Ic.FORWARD, K.text, 24.dp) }
+                Spacer(Modifier.weight(1f))
                 Txt(if (duration > 0) "-" + Clock.clock((duration - position) / 1000) else "", T.small(K.text))
+            }
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Quality", false, onQuality)
+                Chip("Audio", false, onAudio)
+                Chip("Subtitles", false, onTracks)
+                Chip("Sources", false, onSources)
+                Chip(if (speed == 1f) "1x" else "${speed}x", false, onSpeed)
+                if (hasNext) Chip("Next", false, onNext)
             }
         }
     }
@@ -315,17 +334,18 @@ private fun SeekBar(position: Long, duration: Long, buffered: Long, onSeek: (Lon
 }
 
 @Composable
-private fun TracksPanel(audio: List<app.kinora.player.TrackInfo>, subs: List<app.kinora.player.TrackInfo>, onAudio: (String) -> Unit, onSub: (String?) -> Unit, onClose: () -> Unit, modifier: Modifier) {
+private fun TracksPanel(audioOnly: Boolean, audio: List<app.kinora.player.TrackInfo>, subs: List<app.kinora.player.TrackInfo>, onAudio: (String) -> Unit, onSub: (String?) -> Unit, onClose: () -> Unit, modifier: Modifier) {
     Column(modifier.width(300.dp).glass(RoundedCornerShape(22.dp), 1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (audio.isNotEmpty()) {
+        if (audioOnly) {
             Txt("AUDIO", T.tiny(), Modifier.padding(bottom = 4.dp))
             for (t in audio) TrackRow(t.label, t.selected) { onAudio(t.id) }
-            Spacer(Modifier.height(10.dp))
-        }
+            if (audio.isEmpty()) Txt("No other audio tracks", T.small())
+        } else {
         Txt("SUBTITLES", T.tiny(), Modifier.padding(bottom = 4.dp))
         TrackRow("Off", subs.none { it.selected }) { onSub(null) }
         for (t in subs) TrackRow(t.label, t.selected) { onSub(t.id) }
         if (subs.isEmpty()) Txt("No subtitles in this file", T.small(), Modifier.padding(top = 4.dp))
+        }
         Spacer(Modifier.height(6.dp))
         Pressable(onClick = onClose) { Txt("Close", T.small(K.accent)) }
     }

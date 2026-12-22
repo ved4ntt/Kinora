@@ -8,6 +8,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -142,11 +150,12 @@ fun PosterCard(m: MetaPreview, width: Dp, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
     val pressed by src.collectIsPressedAsState()
-    val s by animateFloatAsState(if (pressed) 0.96f else if (hovered) 1.04f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+    val s by animateFloatAsState(if (pressed) 0.96f else if (hovered) 1.08f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
     val veil by animateFloatAsState(if (hovered) 1f else 0f)
+    val width = width * 1.7f // landscape cards
     Column(Modifier.width(width).graphicsLayer { scaleX = s; scaleY = s }.hoverable(src).clickable(interactionSource = src, indication = null, onClick = onClick)) {
-        Box(Modifier.width(width).aspectRatio(2f / 3f).clip(RoundedCornerShape(K.RADIUS_CARD.dp))) {
-            Img(m.poster ?: m.background, Modifier.fillMaxSize())
+        Box(Modifier.width(width).aspectRatio(16f / 9f).clip(RoundedCornerShape(K.RADIUS_CARD.dp))) {
+            Img(m.background ?: m.poster, Modifier.fillMaxSize())
             if (veil > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil }.background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xE6000000)))) {
                 Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
                     Txt(listOfNotNull(m.year ?: m.releaseInfo, m.genres.firstOrNull()).joinToString("  ·  "), T.tiny(K.text), maxLines = 1)
@@ -158,6 +167,22 @@ fun PosterCard(m: MetaPreview, width: Dp, onClick: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         Txt(m.name, T.small(K.text), Modifier.padding(horizontal = 2.dp), maxLines = 1)
+    }
+}
+
+/** a row you can swipe by finger or drag with the mouse; the leading card pops up as you go */
+@Composable
+fun <T> CardRow(list: List<T>, pad: Dp, card: @Composable (T) -> Unit) {
+    val state = rememberLazyListState()
+    val lead by remember { derivedStateOf { if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) -1 else state.firstVisibleItemIndex + if (state.firstVisibleItemScrollOffset > 80) 1 else 0 } }
+    LazyRow(
+        Modifier.draggable(rememberDraggableState { state.dispatchRawDelta(-it) }, Orientation.Horizontal),
+        state = state, contentPadding = PaddingValues(horizontal = pad, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        itemsIndexed(list) { i, item ->
+            val s by animateFloatAsState(if (i == lead) 1.07f else 1f)
+            Box(Modifier.graphicsLayer { scaleX = s; scaleY = s }) { card(item) }
+        }
     }
 }
 
