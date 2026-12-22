@@ -130,6 +130,13 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     val engine = c?.engine?.collectAsState()?.value
     val st = ui?.state
     var speed by remember { mutableStateOf(1f) }
+    val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+    fun stepSpeed(by: Int) {
+        speed = speeds[(speeds.indexOf(speed) + by).mod(speeds.size)]
+        engine?.setSpeed(speed)
+    }
+    // a new source or player engine starts at 1x: put the chosen speed back
+    LaunchedEffect(engine) { engine?.setSpeed(speed) }
     LaunchedEffect(st?.status) {
         // the next episode follows by itself when this one ends
         if (st?.status == PlayStatus.ENDED && req.next != null) { delay(1_200); onNext(req.next) }
@@ -158,7 +165,13 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                     Key.Spacebar, Key.K -> { ctl?.togglePlay(); true }
                     Key.DirectionLeft, Key.J -> { ctl?.seekBy(-10_000); true }
                     Key.DirectionRight, Key.L -> { ctl?.seekBy(10_000); true }
-                    Key.Escape -> { onBack(); true }
+                    Key.Escape -> { if (showSources || showTracks) { showSources = false; showTracks = false } else onBack(); true }
+                    Key.N -> { req.next?.let(onNext); true }
+                    Key.S -> { showSources = !showSources; showTracks = false; true }
+                    Key.C -> { showTracks = !showTracks; showSources = false; true }
+                    Key.RightBracket -> { stepSpeed(1); true }
+                    Key.LeftBracket -> { stepSpeed(-1); true }
+                    Key.Zero -> { ctl?.seekTo(0); true }
                     else -> false
                 }
             }
@@ -198,7 +211,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                 onBack = onBack, onToggle = { c?.togglePlay() }, onSeekBy = { c?.seekBy(it) }, onSeek = { c?.seekTo(it) },
                 onSources = { showSources = true; showTracks = false }, onTracks = { showTracks = !showTracks; showSources = false },
                 hasNext = req.next != null, onNext = { req.next?.let(onNext) },
-                speed = speed, onSpeed = { speed = when (speed) { 1f -> 1.25f; 1.25f -> 1.5f; 1.5f -> 2f; 2f -> 0.75f; else -> 1f }; engine?.setSpeed(speed) },
+                speed = speed, onSpeed = { stepSpeed(1) },
             )
         }
 
