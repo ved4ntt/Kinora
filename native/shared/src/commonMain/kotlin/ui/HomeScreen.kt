@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import app.kinora.core.CatalogRef
 import app.kinora.core.MetaPreview
 import app.kinora.core.ProgressEntry
@@ -131,7 +132,9 @@ private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Bool
         }
         value = picked.distinctBy { it.key }.take(6)
     }
-    var index by remember { mutableIntStateOf(0) } // no auto-rotation: the rail is how you move between titles
+    var index by remember { mutableIntStateOf(0) }
+    // moves on by itself every 8 seconds; picking a title on the rail restarts the wait
+    LaunchedEffect(index, items.size) { if (items.size > 1) { delay(8_000); index = (index + 1) % items.size } }
     val h = if (wide) 580.dp else 700.dp
     Box(Modifier.fillMaxWidth().height(h)) {
         val m = items.getOrNull(index)
@@ -141,6 +144,7 @@ private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Bool
                 Img(cur.background ?: cur.poster, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to K.bg)))
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x80000000), 0.22f to Color.Transparent)))
+                if (wide) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xCC000000), 0.6f to Color.Transparent)))
             }
         }
 
@@ -149,7 +153,7 @@ private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Bool
             Modifier.align(if (wide) Alignment.BottomStart else Alignment.BottomCenter)
                 .padding(start = if (wide) 32.dp else 14.dp, end = if (wide) 0.dp else 14.dp, bottom = if (wide) 40.dp else 156.dp)
                 .then(if (wide) Modifier.width(520.dp) else Modifier.fillMaxWidth())
-                .glass(RoundedCornerShape(28.dp), 0.85f, blur = 28.dp).padding(22.dp),
+                .padding(8.dp),
         ) {
             Crossfade(m, animationSpec = tween(450)) { cur ->
                 Column {

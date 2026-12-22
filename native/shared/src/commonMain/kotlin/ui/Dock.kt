@@ -2,6 +2,8 @@ package app.kinora.ui
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.scale
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -86,7 +88,7 @@ fun TopDock(current: Tab, profileName: String, query: String, onQuery: (String) 
                         val active = t == current
                         Pressable(Modifier.onGloballyPositioned { pos[t] = it.positionInParent().x.toInt() to it.size.width }, lift = 1.04f, onClick = { onSelect(t) }) {
                             Row(Modifier.height(42.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(t.ic, if (active) K.text else dockText, 20.dp)
+                                Pop(active) { Icon(t.ic, if (active) K.text else dockText, 20.dp) }
                                 Spacer(Modifier.width(8.dp))
                                 Txt(t.label, T.body(if (active) K.text else dockText), maxLines = 1)
                             }
@@ -131,6 +133,13 @@ private fun DockSearch(query: String, onQuery: (String) -> Unit) {
     }
 }
 
+/** the icon of the page you open springs up */
+@Composable
+private fun Pop(active: Boolean, content: @Composable () -> Unit) {
+    val s by animateFloatAsState(if (active) 1.18f else 1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMediumLow))
+    Box(Modifier.scale(s)) { content() }
+}
+
 /** Phones: one glass pill at the bottom, icon + name on every page, and a highlight that glides under the page you are on. */
 @Composable
 fun BottomDock(current: Tab, profileName: String, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
@@ -145,7 +154,7 @@ fun BottomDock(current: Tab, profileName: String, onSelect: (Tab) -> Unit, modif
                     val active = t == current
                     Pressable(Modifier.width(cell).height(56.dp), lift = 1.06f, onClick = { onSelect(t) }) {
                         Column(Modifier.width(cell).height(56.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            if (t == Tab.Settings) Avatar(profileName, 22.dp) else Icon(t.ic, if (active) K.text else dockText, 22.dp)
+                            Pop(active) { if (t == Tab.Settings) Avatar(profileName, 22.dp) else Icon(t.ic, if (active) K.text else dockText, 22.dp) }
                             Spacer(Modifier.height(3.dp))
                             Txt(t.label, T.tiny(if (active) K.text else dockText), maxLines = 1)
                         }

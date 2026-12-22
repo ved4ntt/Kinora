@@ -36,6 +36,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -94,7 +97,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
 
     fun begin(first: Ranked) {
         controller?.release()
-        val order = listOf(first) + ranked.filter { it.playable && it !== first }
+        val order = listOf(first) + ranked.filter { it.playable && it !== first }.sortedByDescending { it.info.height == first.info.height }
         val seriesVid = if (req.videoId != req.preview.id) req.videoId else null
         controller = PlayerController(svc, scope, order, req.startMs, emptyList()) { pos, dur -> repo.saveProgress(req.preview, seriesVid, pos, dur) }.also { it.start() }
         showSources = false
@@ -129,6 +132,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     val ui = c?.ui?.collectAsState()?.value
     val engine = c?.engine?.collectAsState()?.value
     val st = ui?.state
+    val segments by produceState(emptyList<Triple<String, Long, Long>>(), req.videoId) { value = repo.segments(req.videoId) }
     var speed by remember { mutableStateOf(1f) }
     val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
     fun stepSpeed(by: Int) {
@@ -213,6 +217,14 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                 hasNext = req.next != null, onNext = { req.next?.let(onNext) },
                 speed = speed, onSpeed = { stepSpeed(1) },
             )
+        }
+
+        val seg = segments.firstOrNull { st != null && st.positionMs >= it.second && st.positionMs < it.third - 1_000 }
+        if (seg != null && ui?.started == true) Box(Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 118.dp)) {
+            val nextUp = seg.first == "outro" && req.next != null
+            PrimaryButton(if (nextUp) "Next episode" else if (seg.first == "outro") "Skip credits" else "Skip " + seg.first, Modifier.width(210.dp), icon = Ic.NEXT) {
+                if (nextUp) req.next?.let(onNext) else ctl?.seekTo(seg.third)
+            }
         }
 
         if (showTracks && st != null) TracksPanel(
@@ -340,9 +352,14 @@ private fun SourceSheet(ranked: List<Ranked>, searching: Boolean, currentIndex: 
             Pressable(onClick = onClose) { Icon(Ic.CLOSE, K.text, 22.dp) }
         }
         Spacer(Modifier.height(12.dp))
+        var quality by remember { mutableStateOf<Int?>(null) }
+        var lang by remember { mutableStateOf<String?>(null) }
+        Chips(ranked.map { it.info.height }.filter { it > 0 }.distinct().sortedDescending(), quality, { if (it >= 2160) "4K" else "${it}p" }) { quality = it }
+        Chips(ranked.flatMap { it.info.languages }.distinct().sorted(), lang, { it.uppercase() }) { lang = it }
+        val shown = ranked.filter { (quality == null || it.info.height == quality) && (lang == null || lang in it.info.languages) }
         if (ranked.isEmpty()) Empty(if (searching) "Looking for sources ..." else "No sources were found for this title.")
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(ranked) { i, r ->
+            itemsIndexed(shown) { i, r ->
                 val i2 = r.info
                 val badges = listOfNotNull(
                     if (i2.height > 0) (if (i2.height >= 2160) "4K" else "${i2.height}p") else null,
@@ -359,6 +376,21 @@ private fun SourceSheet(ranked: List<Ranked>, searching: Boolean, currentIndex: 
                         if (!r.playable) Txt(r.notes.firstOrNull() ?: "cannot play here", T.small(K.danger), Modifier.padding(top = 2.dp))
                         else if (r.notes.isNotEmpty()) Txt(r.notes.first(), T.small(K.faint), Modifier.padding(top = 2.dp), maxLines = 1)
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun <V> Chips(values: List<V>, selected: V?, label: (V) -> String, onPick: (V?) -> Unit) {
+    if (values.size < 2) return
+    LazyRow(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(values) { v ->
+            val on = v == selected
+            Pressable(onClick = { onPick(if (on) null else v) }) {
+                Box(Modifier.clip(CircleShape).background(if (on) Color.White else Color(0x1FFFFFFF)).padding(horizontal = 14.dp, vertical = 7.dp)) {
+                    Txt(label(v), T.small(if (on) Color.Black else K.text))
                 }
             }
         }

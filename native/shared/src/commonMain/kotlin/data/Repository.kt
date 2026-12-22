@@ -260,6 +260,20 @@ class KinoraRepository(private val svc: PlatformServices, val supabase: Supabase
         return null
     }
 
+    /** intro, recap and credits timings from IntroDB (reading needs no key): name, start ms, end ms */
+    suspend fun segments(videoId: String): List<Triple<String, Long, Long>> {
+        val p = videoId.split(":")
+        if (p.size != 3 || !p[0].startsWith("tt")) return emptyList()
+        val r = try { t.request("GET", "https://api.introdb.app/segments?imdb_id=${p[0]}&season=${p[1]}&episode=${p[2]}", emptyMap(), null, 8_000) } catch (e: Exception) { return emptyList() }
+        if (!r.ok) return emptyList()
+        val j = Json.parseOrNull(r.body)
+        return listOf("intro", "recap", "outro").mapNotNull { n ->
+            val a = (j.at(n).at("start_sec") as? Number)?.toDouble() ?: return@mapNotNull null
+            val b = (j.at(n).at("end_sec") as? Number)?.toDouble() ?: return@mapNotNull null
+            Triple(n, (a * 1000).toLong(), (b * 1000).toLong())
+        }
+    }
+
     /** sources arrive one add-on at a time; each emission is everything found so far */
     fun streams(type: String, videoId: String): Flow<List<Stream>> = channelFlow {
         val acc = ArrayList<Stream>()

@@ -240,6 +240,9 @@ object StreamRanking {
                 else if (need > net * 0.75) { sc -= 35.0; notes.add("close to the measured speed") }
             }
 
+            // the connection can take it: among equals, the bigger file wins
+            if (net != null && info.sizeBytes != null && notes.none { "measured" in it }) sc += minOf(info.sizeBytes / 1e9, 12.0)
+
             when (info.codec) {
                 Codec.AVC -> sc += 4.0
                 Codec.AV1 -> if (!caps.av1 && Engine.MEDIA3 in chain.take(1)) sc -= 10.0
