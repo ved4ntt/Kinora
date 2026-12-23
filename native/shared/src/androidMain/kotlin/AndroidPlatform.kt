@@ -35,8 +35,14 @@ class AndroidServices(private val ctx: Context) : PlatformServices {
     override fun nowMs() = System.currentTimeMillis()
 
     override fun setPlayerLandscape(on: Boolean) {
-        (ctx as? android.app.Activity)?.requestedOrientation =
+        val activity = ctx as? android.app.Activity ?: return
+        activity.requestedOrientation =
             if (on) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        // the player owns the whole screen: status and navigation bars stay away until swiped for
+        val bars = androidx.core.view.WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        val all = androidx.core.view.WindowInsetsCompat.Type.systemBars()
+        if (on) bars.hide(all) else bars.show(all)
     }
 
     private val codecs by lazy { MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.filter { !it.isEncoder } }

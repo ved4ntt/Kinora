@@ -105,6 +105,9 @@ enum class Ic(val d: String, val filled: Boolean = false, val width: Float = 1.8
     LIST("M8 6h12 M8 12h12 M8 18h12 M4 6h.01 M4 12h.01 M4 18h.01", width = 2.2f),
     COMPASS("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"),
     NEXT("M6 5l9 7-9 7z M18 5v14"),
+    QUALITY("M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M7 9v6 M7 12h3.5 M10.5 9v6 M14 9v6h1.5a3 3 0 0 0 0-6z", width = 1.6f),
+    REPLAY("M12 5a8 8 0 1 1-8 8 M14.5 2 11.5 5l3 3"),
+    SKIP("M12 5a8 8 0 1 0 8 8 M9.5 2l3 3-3 3"),
     TV("M4 7h16v11H4z M8.5 21h7 M9 3l3 4 3-4"),
     SPEED("M12 4a9 9 0 0 0-9 9c0 2 .6 3.8 1.7 5.3h14.6A9 9 0 0 0 12 4z M12 13l4-4"),
 }

@@ -75,7 +75,9 @@ import app.kinora.data.PlatformServices
 import app.kinora.data.Prefs
 import app.kinora.player.PlayStatus
 import app.kinora.player.PlayerController
-import app.kinora.ui.Chip
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -139,6 +141,9 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     var audioPanel by remember { mutableStateOf(false) }
     var speed by remember { mutableStateOf(1f) }
     val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+    val sheetOpen = showSources || ui?.failed == true || (!searching && controller == null && streams.isNotEmpty())
+    val panelOpen = sheetOpen || showTracks || showQuality
+    fun closePanels() { showSources = false; showTracks = false; showQuality = false }
     fun stepSpeed(by: Int) {
         speed = speeds[(speeds.indexOf(speed) + by).mod(speeds.size)]
         engine?.setSpeed(speed)
@@ -173,10 +178,10 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                     Key.Spacebar, Key.K -> { ctl?.togglePlay(); true }
                     Key.DirectionLeft, Key.J -> { ctl?.seekBy(-10_000); true }
                     Key.DirectionRight, Key.L -> { ctl?.seekBy(10_000); true }
-                    Key.Escape -> { if (showSources || showTracks) { showSources = false; showTracks = false } else onBack(); true }
+                    Key.Escape -> { if (showSources || showTracks || showQuality) closePanels() else onBack(); true }
                     Key.N -> { req.next?.let(onNext); true }
-                    Key.S -> { showSources = !showSources; showTracks = false; true }
-                    Key.C -> { showTracks = !showTracks; showSources = false; true }
+                    Key.S -> { val open = !showSources; closePanels(); showSources = open; true }
+                    Key.C -> { val open = !showTracks; closePanels(); showTracks = open; true }
                     Key.RightBracket -> { stepSpeed(1); true }
                     Key.LeftBracket -> { stepSpeed(-1); true }
                     Key.Zero -> { ctl?.seekTo(0); true }
@@ -212,7 +217,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             ui?.failed == true || (streams.isEmpty() && !searching),
         )
 
-        AnimatedVisibility(visible || ui?.started != true, enter = fadeIn(tween(180)), exit = fadeOut(tween(300))) {
+        AnimatedVisibility((visible || ui?.started != true) && !panelOpen, enter = fadeIn(tween(180)), exit = fadeOut(tween(300))) {
             Controls(
                 title = req.title, playing = st?.playing == true, position = st?.positionMs ?: 0, duration = st?.durationMs ?: 0, buffered = st?.bufferedMs ?: 0,
                 info = listOfNotNull(st?.videoInfo, ui?.engine?.name?.lowercase()).joinToString("  ·  "),
@@ -227,14 +232,17 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         }
 
         val seg = segments.firstOrNull { st != null && st.positionMs >= it.second && st.positionMs < it.third - 1_000 }
-        if (seg != null && ui?.started == true) Box(Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 118.dp)) {
+        if (seg != null && ui?.started == true && !panelOpen) Box(Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 148.dp)) {
             val nextUp = seg.first == "outro" && req.next != null
             PrimaryButton(if (nextUp) "Next episode" else if (seg.first == "outro") "Skip credits" else "Skip " + seg.first, Modifier.width(210.dp), icon = Ic.NEXT) {
                 if (nextUp) req.next?.let(onNext) else ctl?.seekTo(seg.third)
             }
         }
 
-        if (showQuality) Column(Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 80.dp).width(230.dp).glass(RoundedCornerShape(22.dp), 1f).padding(12.dp)) {
+        // every menu opens in the same place: a sheet on the right, the picture dimmed, a tap outside closes it
+        if (panelOpen) Box(Modifier.fillMaxSize().background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { closePanels() } })
+        if (showQuality) Column(Modifier.align(Alignment.CenterEnd).sidePanel(280.dp).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Txt("Quality", T.title(), Modifier.padding(bottom = 8.dp))
             // the best source of each quality
             for (r in ranked.filter { it.playable && it.info.height > 0 }.distinctBy { it.info.height }.sortedByDescending { it.info.height }) {
                 TrackRow((if (r.info.height >= 2160) "4K" else "${r.info.height}p") + (r.info.sizeBytes?.let { "  " + gb(it) } ?: ""), false) { showQuality = false; begin(r) }
@@ -243,11 +251,11 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         if (showTracks && st != null) TracksPanel(
             audioPanel,
             st.audioTracks, st.subtitleTracks, { engine?.selectAudio(it) }, { engine?.selectSubtitle(it) }, { showTracks = false },
-            Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 20.dp),
+            Modifier.align(Alignment.CenterEnd),
         )
-        if (showSources || ui?.failed == true || (!searching && controller == null && streams.isNotEmpty())) SourceSheet(
+        if (sheetOpen) SourceSheet(
             ranked = ranked, searching = searching, currentIndex = ui?.sourceIndex, failed = ui?.failed == true,
-            onPick = { begin(it) }, onClose = { showSources = false }, modifier = Modifier.align(Alignment.Center),
+            onPick = { begin(it) }, onClose = { if (ui?.failed == true || (controller == null && !searching)) onBack() else closePanels() }, modifier = Modifier.align(Alignment.CenterEnd),
         )
     }
         }
@@ -279,25 +287,28 @@ private fun Controls(
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             GlassButton(Ic.BACK, onBack)
         }
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 26.dp)) {
-            Txt(listOf(episode, info).filter { it.isNotBlank() }.joinToString("  ·  "), T.small(K.muted), maxLines = 1)
-            Txt(title, T.display(), maxLines = 1)
-            SeekBar(position, duration, buffered, onSeek)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Txt(Clock.clock(position / 1000), T.small(K.text))
-                Pressable(onClick = { onSeekBy(-10_000) }) { Icon(Ic.REWIND, K.text, 24.dp) }
-                Pressable(onClick = onToggle) { Icon(if (playing) Ic.PAUSE else Ic.PLAY, K.text, 30.dp) }
-                Pressable(onClick = { onSeekBy(10_000) }) { Icon(Ic.FORWARD, K.text, 24.dp) }
-                Spacer(Modifier.weight(1f))
-                Txt(if (duration > 0) "-" + Clock.clock((duration - position) / 1000) else "", T.small(K.text))
+        if (duration > 0) Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(52.dp)) {
+            TenSeconds(Ic.REPLAY) { onSeekBy(-10_000) }
+            Pressable(onClick = onToggle) { Box(Modifier.size(76.dp).glass(CircleShape, 1f), contentAlignment = Alignment.Center) { Icon(if (playing) Ic.PAUSE else Ic.PLAY, Color.White, 34.dp) } }
+            TenSeconds(Ic.SKIP) { onSeekBy(10_000) }
+        }
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 32.dp).padding(bottom = 18.dp)) {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Txt(listOf(episode, info).filter { it.isNotBlank() }.joinToString("  ·  "), T.small(K.muted), maxLines = 1)
+                    if (duration > 0) Txt(title, T.title(Color.White), maxLines = 1)
+                }
+                Round(onQuality) { Icon(Ic.QUALITY, Color.White, 20.dp) }
+                Round(onAudio) { Icon(Ic.AUDIO, Color.White, 20.dp) }
+                Round(onTracks) { Icon(Ic.CC, Color.White, 20.dp) }
+                Round(onSources) { Icon(Ic.LIST, Color.White, 20.dp) }
+                Round(onSpeed) { Txt(if (speed == 1f) "1x" else "${speed}x", T.tiny(Color.White)) }
+                if (hasNext) Round(onNext) { Icon(Ic.NEXT, Color.White, 20.dp) }
             }
-            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Quality", false, onQuality)
-                Chip("Audio", false, onAudio)
-                Chip("Subtitles", false, onTracks)
-                Chip("Sources", false, onSources)
-                Chip(if (speed == 1f) "1x" else "${speed}x", false, onSpeed)
-                if (hasNext) Chip("Next", false, onNext)
+            SeekBar(position, duration, buffered, onSeek)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Txt(Clock.clock(position / 1000), T.small(K.text))
+                Txt(if (duration > 0) "-" + Clock.clock((duration - position) / 1000) else "", T.small(K.text))
             }
         }
     }
@@ -324,24 +335,24 @@ private fun SeekBar(position: Long, duration: Long, buffered: Long, onSeek: (Lon
             },
         contentAlignment = Alignment.CenterStart,
     ) {
-        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x40FFFFFF)).onSizeChanged { widthPx = it.width }) {
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x40FFFFFF)).onSizeChanged { widthPx = it.width }) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(buf).background(Color(0x55FFFFFF)))
             Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(Color.White))
         }
         val density = androidx.compose.ui.platform.LocalDensity.current
-        Box(Modifier.offset(x = with(density) { (widthPx * frac).toDp() } - 7.dp).size(14.dp).clip(CircleShape).background(Color.White))
+        Box(Modifier.offset(x = with(density) { (widthPx * frac).toDp() } - 2.dp).width(4.dp).height(if (drag != null) 26.dp else 16.dp).clip(RoundedCornerShape(2.dp)).background(Color.White))
     }
 }
 
 @Composable
 private fun TracksPanel(audioOnly: Boolean, audio: List<app.kinora.player.TrackInfo>, subs: List<app.kinora.player.TrackInfo>, onAudio: (String) -> Unit, onSub: (String?) -> Unit, onClose: () -> Unit, modifier: Modifier) {
-    Column(modifier.width(300.dp).glass(RoundedCornerShape(22.dp), 1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier.sidePanel(320.dp).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (audioOnly) {
-            Txt("AUDIO", T.tiny(), Modifier.padding(bottom = 4.dp))
+            Txt("Audio", T.title(), Modifier.padding(bottom = 8.dp))
             for (t in audio) TrackRow(t.label, t.selected) { onAudio(t.id) }
             if (audio.isEmpty()) Txt("No other audio tracks", T.small())
         } else {
-        Txt("SUBTITLES", T.tiny(), Modifier.padding(bottom = 4.dp))
+        Txt("Subtitles", T.title(), Modifier.padding(bottom = 8.dp))
         TrackRow("Off", subs.none { it.selected }) { onSub(null) }
         for (t in subs) TrackRow(t.label, t.selected) { onSub(t.id) }
         if (subs.isEmpty()) Txt("No subtitles in this file", T.small(), Modifier.padding(top = 4.dp))
@@ -354,16 +365,16 @@ private fun TracksPanel(audioOnly: Boolean, audio: List<app.kinora.player.TrackI
 @Composable
 private fun TrackRow(label: String, selected: Boolean, onClick: () -> Unit) {
     Pressable(Modifier.fillMaxWidth(), lift = 1.01f, onClick = onClick) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (selected) Color(0x26FFFFFF) else Color.Transparent).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            Txt(label, T.body(), Modifier.weight(1f), maxLines = 1)
-            if (selected) Icon(Ic.CHECK, K.accent, 16.dp)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (selected) Color.White else Color.Transparent).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt(label, T.body(if (selected) Color.Black else K.text), Modifier.weight(1f), maxLines = 1)
+            if (selected) Icon(Ic.CHECK, Color.Black, 16.dp)
         }
     }
 }
 
 @Composable
 private fun SourceSheet(ranked: List<Ranked>, searching: Boolean, currentIndex: Int?, failed: Boolean, onPick: (Ranked) -> Unit, onClose: () -> Unit, modifier: Modifier) {
-    Column(modifier.width(560.dp).fillMaxHeight(0.78f).glass(RoundedCornerShape(28.dp), 1f).padding(20.dp)) {
+    Column(modifier.sidePanel(460.dp).padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Txt(if (failed) "None of the sources worked" else "Sources", T.title())
@@ -415,6 +426,22 @@ private fun <V> Chips(values: List<V>, selected: V?, label: (V) -> String, onPic
             }
         }
     }
+}
+
+/** the one shape every menu uses: a sheet against the right edge */
+private fun Modifier.sidePanel(width: Dp): Modifier = this.fillMaxHeight().width(width)
+    .clip(RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)).background(Color(0xF5141418))
+    .pointerInput(Unit) { detectTapGestures { } } // a tap inside must not close it
+
+@Composable
+private fun Round(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Pressable(onClick = onClick) { Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x33FFFFFF)), contentAlignment = Alignment.Center) { content() } }
+}
+
+/** a round arrow with the 10 inside it */
+@Composable
+private fun TenSeconds(ic: Ic, onClick: () -> Unit) {
+    Pressable(onClick = onClick) { Box(contentAlignment = Alignment.Center) { Icon(ic, Color.White, 46.dp); Txt("10", T.tiny(Color.White), Modifier.padding(top = 4.dp)) } }
 }
 
 private fun gb(bytes: Long): String {
