@@ -9,6 +9,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -94,6 +99,9 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     var controller by remember { mutableStateOf<PlayerController?>(null) }
     var showSources by remember { mutableStateOf(false) }
     var showTracks by remember { mutableStateOf(false) }
+    var showInfo by remember { mutableStateOf(false) }
+    var locked by remember { mutableStateOf(false) }
+    var everStarted by remember { mutableStateOf(false) } // the cinematic loader is for the first start only
     val rankPrefs = prefs.rankPrefs(Clock.parseRuntime(req.preview.runtime))
     // a State, not a snapshot: the effect below runs for a long time and must see the sources found AFTER it started
     val ranked by remember { derivedStateOf { repo.rank(streams, rankPrefs, repo.netMbps.value) } }
@@ -136,14 +144,15 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     val ui = c?.ui?.collectAsState()?.value
     val engine = c?.engine?.collectAsState()?.value
     val st = ui?.state
+    LaunchedEffect(ui?.started) { if (ui?.started == true) everStarted = true }
     val segments by produceState(emptyList<Triple<String, Long, Long>>(), req.videoId) { value = repo.segments(req.videoId) }
     var showQuality by remember { mutableStateOf(false) }
     var audioPanel by remember { mutableStateOf(false) }
     var speed by remember { mutableStateOf(1f) }
     val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
     val sheetOpen = showSources || ui?.failed == true || (!searching && controller == null && streams.isNotEmpty())
-    val panelOpen = sheetOpen || showTracks || showQuality
-    fun closePanels() { showSources = false; showTracks = false; showQuality = false }
+    val panelOpen = sheetOpen || showTracks || showQuality || showInfo
+    fun closePanels() { showSources = false; showTracks = false; showQuality = false; showInfo = false }
     fun stepSpeed(by: Int) {
         speed = speeds[(speeds.indexOf(speed) + by).mod(speeds.size)]
         engine?.setSpeed(speed)
@@ -158,9 +167,9 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     var mouse by remember { mutableStateOf(false) }
     // the pointer handlers below live as long as the screen: they must always see the CURRENT controller, not the one from the first frame
     val ctl by rememberUpdatedState(controller)
-    LaunchedEffect(activity, st?.playing, showSources, showTracks, showQuality) {
+    LaunchedEffect(activity, st?.playing, showSources, showTracks, showQuality, showInfo) {
         visible = true
-        if (st?.playing == true && !showSources && !showTracks && !showQuality) { delay(3_200); visible = false }
+        if (!showSources && !showTracks && !showQuality && !showInfo) { delay(if (st?.playing == true) 3_200L else 6_000L); visible = false }
     }
 
     // The picture is drawn first. Everything on top of it (controls, menus) lives in VideoOverlay: on Android that is the same screen; on Windows the
@@ -174,11 +183,13 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 activity++
+                if (locked) { if (e.key == Key.Escape) locked = false; return@onPreviewKeyEvent true }
                 when (e.key) {
+                    Key.I -> { val open = !showInfo; closePanels(); showInfo = open; true }
                     Key.Spacebar, Key.K -> { ctl?.togglePlay(); true }
                     Key.DirectionLeft, Key.J -> { ctl?.seekBy(-10_000); true }
                     Key.DirectionRight, Key.L -> { ctl?.seekBy(10_000); true }
-                    Key.Escape -> { if (showSources || showTracks || showQuality) closePanels() else onBack(); true }
+                    Key.Escape -> { if (showSources || showTracks || showQuality || showInfo) closePanels() else onBack(); true }
                     Key.N -> { req.next?.let(onNext); true }
                     Key.S -> { val open = !showSources; closePanels(); showSources = open; true }
                     Key.C -> { val open = !showTracks; closePanels(); showTracks = open; true }
@@ -200,14 +211,14 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             }
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { if (!visible) { visible = true; activity++ } else if (mouse) ctl?.togglePlay() else visible = false },
-                    onDoubleTap = { x -> ctl?.seekBy(if (x.x < size.width / 2) -10_000L else 10_000L) },
+                    onTap = { if (locked || !visible) { visible = true; activity++ } else if (mouse) ctl?.togglePlay() else visible = false },
+                    onDoubleTap = { x -> if (!locked) ctl?.seekBy(if (x.x < size.width / 2) -10_000L else 10_000L) },
                 )
             },
     ) {
 
         // while nothing is on screen yet: the title breathes, and the user is told what is happening
-        if (ui?.started != true) Loading(
+        if (!everStarted) Loading(
             req.title,
             ui?.notice ?: when {
                 streams.isEmpty() && !searching -> "No sources were found for this title"
@@ -217,7 +228,27 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             ui?.failed == true || (streams.isEmpty() && !searching),
         )
 
-        AnimatedVisibility((visible || ui?.started != true) && !panelOpen, enter = fadeIn(tween(180)), exit = fadeOut(tween(300))) {
+        AnimatedVisibility(everStarted && !visible && !panelOpen && !locked && st?.playing == false && st?.status == PlayStatus.READY, enter = fadeIn(tween(400)), exit = fadeOut(tween(200))) {
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xD9000000), Color.Transparent)))) {
+                Column(Modifier.align(Alignment.CenterStart).padding(40.dp).widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Txt(req.title, T.display(), maxLines = 2)
+                    req.preview.description?.let { Txt(it, T.body(K.muted), maxLines = 4) }
+                    Txt(Clock.clock((st?.positionMs ?: 0L) / 1000) + " of " + Clock.clock((st?.durationMs ?: 0L) / 1000), T.small())
+                }
+            }
+        }
+
+        val switching = everStarted && ui?.started != true && ui?.failed != true
+        if (!panelOpen && (switching || (everStarted && st?.status == PlayStatus.BUFFERING))) Row(Modifier.align(Alignment.TopCenter).padding(top = 30.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spinner()
+            if (switching) Txt("Switching source", T.small(K.text))
+        }
+
+        if (locked && visible) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp)) {
+            GlassTextButton("Unlock controls") { locked = false; activity++ }
+        }
+
+        AnimatedVisibility((visible || !everStarted) && !panelOpen && !locked, enter = fadeIn(tween(180)), exit = fadeOut(tween(300))) {
             Controls(
                 title = req.title, playing = st?.playing == true, position = st?.positionMs ?: 0, duration = st?.durationMs ?: 0, buffered = st?.bufferedMs ?: 0,
                 info = listOfNotNull(st?.videoInfo, ui?.engine?.name?.lowercase()).joinToString("  ·  "),
@@ -228,11 +259,12 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                 episode = req.videoId.split(":").let { if (it.size == 3) "S${it[1]} · E${it[2]}" else "" },
                 hasNext = req.next != null, onNext = { req.next?.let(onNext) },
                 speed = speed, onSpeed = { stepSpeed(1) },
+                onInfo = { closePanels(); showInfo = true }, onLock = { locked = true; visible = false },
             )
         }
 
         val seg = segments.firstOrNull { st != null && st.positionMs >= it.second && st.positionMs < it.third - 1_000 }
-        if (seg != null && ui?.started == true && !panelOpen) Box(Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 148.dp)) {
+        if (seg != null && ui?.started == true && !panelOpen && !locked) Box(Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 148.dp)) {
             val nextUp = seg.first == "outro" && req.next != null
             PrimaryButton(if (nextUp) "Next episode" else if (seg.first == "outro") "Skip credits" else "Skip " + seg.first, Modifier.width(210.dp), icon = Ic.NEXT) {
                 if (nextUp) req.next?.let(onNext) else ctl?.seekTo(seg.third)
@@ -247,6 +279,15 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             for (r in ranked.filter { it.playable && it.info.height > 0 }.distinctBy { it.info.height }.sortedByDescending { it.info.height }) {
                 TrackRow((if (r.info.height >= 2160) "4K" else "${r.info.height}p") + (r.info.sizeBytes?.let { "  " + gb(it) } ?: ""), false) { showQuality = false; begin(r) }
             }
+        }
+        if (showInfo) Column(Modifier.align(Alignment.CenterEnd).sidePanel(360.dp).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Txt(req.title, T.title())
+            val facts = listOfNotNull(req.preview.releaseInfo ?: req.preview.year, req.preview.genres.firstOrNull()).joinToString(", ")
+            if (facts.isNotEmpty()) Txt(facts, T.small())
+            req.preview.description?.let { Txt(it, T.body(K.muted)) }
+            st?.videoInfo?.let { Txt("Video: " + it, T.small(K.text)) }
+            st?.audioTracks?.firstOrNull { it.selected }?.let { Txt("Audio: " + it.label, T.small(K.text)) }
+            st?.subtitleTracks?.firstOrNull { it.selected }?.let { Txt("Subtitles: " + it.label, T.small(K.text)) }
         }
         if (showTracks && st != null) TracksPanel(
             audioPanel,
@@ -279,17 +320,20 @@ private fun Controls(
     title: String, playing: Boolean, position: Long, duration: Long, buffered: Long, info: String,
     onBack: () -> Unit, onToggle: () -> Unit, onSeekBy: (Long) -> Unit, onSeek: (Long) -> Unit, onSources: () -> Unit, onTracks: () -> Unit,
     hasNext: Boolean, onNext: () -> Unit, speed: Float, onSpeed: () -> Unit,
-    episode: String, onAudio: () -> Unit, onQuality: () -> Unit,
+    episode: String, onAudio: () -> Unit, onQuality: () -> Unit, onInfo: () -> Unit, onLock: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent))))
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(280.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             GlassButton(Ic.BACK, onBack)
+            Spacer(Modifier.weight(1f))
+            GlassButton(Ic.INFO, onInfo)
+            GlassButton(Ic.LOCK, onLock)
         }
         if (duration > 0) Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(52.dp)) {
             TenSeconds(Ic.REPLAY) { onSeekBy(-10_000) }
-            Pressable(onClick = onToggle) { Box(Modifier.size(76.dp).glass(CircleShape, 1f), contentAlignment = Alignment.Center) { Icon(if (playing) Ic.PAUSE else Ic.PLAY, Color.White, 34.dp) } }
+            Pressable(onClick = onToggle) { Box(Modifier.size(76.dp).darkGlass(CircleShape), contentAlignment = Alignment.Center) { Icon(if (playing) Ic.PAUSE else Ic.PLAY, Color.White, 34.dp) } }
             TenSeconds(Ic.SKIP) { onSeekBy(10_000) }
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 32.dp).padding(bottom = 18.dp)) {
@@ -298,12 +342,14 @@ private fun Controls(
                     Txt(listOf(episode, info).filter { it.isNotBlank() }.joinToString("  ·  "), T.small(K.muted), maxLines = 1)
                     if (duration > 0) Txt(title, T.title(Color.White), maxLines = 1)
                 }
+                Row(Modifier.darkGlass(CircleShape).padding(horizontal = 4.dp)) {
                 Round(onQuality) { Icon(Ic.QUALITY, Color.White, 20.dp) }
                 Round(onAudio) { Icon(Ic.AUDIO, Color.White, 20.dp) }
                 Round(onTracks) { Icon(Ic.CC, Color.White, 20.dp) }
                 Round(onSources) { Icon(Ic.LIST, Color.White, 20.dp) }
                 Round(onSpeed) { Txt(if (speed == 1f) "1x" else "${speed}x", T.tiny(Color.White)) }
                 if (hasNext) Round(onNext) { Icon(Ic.NEXT, Color.White, 20.dp) }
+                }
             }
             SeekBar(position, duration, buffered, onSeek)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -435,13 +481,21 @@ private fun Modifier.sidePanel(width: Dp): Modifier = this.fillMaxHeight().width
 
 @Composable
 private fun Round(onClick: () -> Unit, content: @Composable () -> Unit) {
-    Pressable(onClick = onClick) { Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x33FFFFFF)), contentAlignment = Alignment.Center) { content() } }
+    Pressable(onClick = onClick) { Box(Modifier.size(44.dp).clip(CircleShape), contentAlignment = Alignment.Center) { content() } }
 }
 
 /** a round arrow with the 10 inside it */
 @Composable
 private fun TenSeconds(ic: Ic, onClick: () -> Unit) {
-    Pressable(onClick = onClick) { Box(contentAlignment = Alignment.Center) { Icon(ic, Color.White, 46.dp); Txt("10", T.tiny(Color.White), Modifier.padding(top = 4.dp)) } }
+    Pressable(onClick = onClick) { Box(Modifier.size(60.dp).darkGlass(CircleShape), contentAlignment = Alignment.Center) { Icon(ic, Color.White, 34.dp); Txt("10", T.tiny(Color.White), Modifier.padding(top = 4.dp)) } }
+}
+
+private fun Modifier.darkGlass(shape: Shape): Modifier = clip(shape).background(Color(0x8C101014)).border(1.dp, Color(0x24FFFFFF), shape)
+
+@Composable
+private fun Spinner() {
+    val angle by rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)))
+    Box(Modifier.rotate(angle)) { Ring(0.25f, 28.dp, 2.dp, color = Color.White) }
 }
 
 private fun gb(bytes: Long): String {
