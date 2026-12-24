@@ -62,6 +62,19 @@ object MpvLibrary {
     val available: Boolean get() = lib != null
 }
 
+private const val SLOTS = 12
+
+/** a blur of the picture inside up to [SLOTS] rounded boxes: this is what the glass panels sit on in Windows */
+private fun glassShader(): String = buildString {
+    for (i in 0 until SLOTS) for (k in listOf("x", "y", "w", "h", "r")) append("//!PARAM g$i$k\n//!TYPE DYNAMIC float\n0.0\n\n")
+    append("//!HOOK OUTPUT\n//!BIND HOOKED\n//!DESC kinora glass\n\n")
+    append("bool inbox(vec2 p, vec4 b, float r) { if (b.z <= 0.0) return false; vec2 s = HOOKED_size; vec2 q = abs((p - b.xy - b.zw * 0.5) * s) - b.zw * s * 0.5 + r * s.y; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r * s.y <= 0.0; }\n")
+    append("vec4 hook() {\n vec2 p = HOOKED_pos; bool g = false;\n")
+    for (i in 0 until SLOTS) append(" g = g || inbox(p, vec4(g${i}x, g${i}y, g${i}w, g${i}h), g${i}r);\n")
+    append(" if (!g) return HOOKED_tex(p);\n vec4 c = vec4(0.0); float rad = HOOKED_size.y * 0.028;\n")
+    append(" for (int i = 0; i < 80; i++) { float f = sqrt((float(i) + 0.5) / 80.0); float a = float(i) * 2.39996; c += HOOKED_tex(p + HOOKED_pt * rad * f * vec2(cos(a), sin(a))); }\n return c / 80.0;\n}\n")
+}
+
 class MpvEngine : PlayerEngine {
     override val engine = Engine.MPV
     private val _state = MutableStateFlow(PlayerState())
@@ -75,6 +88,29 @@ class MpvEngine : PlayerEngine {
     private var started = false
     private var lastProblem: String? = null
     private val lock = Any()
+    @Volatile private var glass: List<List<Float>> = emptyList()
+    private var sent = ""
+    override val blursGlass = true
+    override fun setGlass(rects: List<List<Float>>) { glass = rects; applyGlass() }
+    override fun setZoom(on: Boolean) = set("panscan", if (on) "1.0" else "0.0")
+
+    /** the panels are placed in window fractions; the shader works in fractions of the video picture inside the window */
+    @Synchronized
+    private fun applyGlass() {
+        val l = lib ?: return
+        val c = ctx ?: return
+        if (stopped) return
+        fun n(k: String) = str(l, c, "osd-dimensions/$k")?.toFloatOrNull() ?: 0f
+        val w = n("w"); val h = n("h"); val ml = n("ml"); val mt = n("mt")
+        val vw = w - ml - n("mr"); val vh = h - mt - n("mb")
+        if (vw <= 0f || vh <= 0f) return
+        val opts = (0 until SLOTS).joinToString(",") { i ->
+            val r = glass.getOrNull(i)
+            val v = if (r == null) listOf(0f, 0f, 0f, 0f, 0f) else listOf((r[0] * w - ml) / vw, (r[1] * h - mt) / vh, r[2] * w / vw, r[3] * h / vh, r[4] * h / vh)
+            "g${i}x=${v[0]},g${i}y=${v[1]},g${i}w=${v[2]},g${i}h=${v[3]},g${i}r=${v[4]}"
+        }
+        if (opts != sent) { sent = opts; set("glsl-shader-opts", opts) }
+    }
 
     override fun load(request: MediaRequest) { synchronized(lock) { pending = request }; tryStart() }
 
@@ -110,6 +146,7 @@ class MpvEngine : PlayerEngine {
         req.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.let { opt("user-agent", it.value) }
         val rest = req.headers.filterKeys { !it.equals("User-Agent", true) }.map { "${it.key}: ${it.value.replace(",", "%2C")}" }
         if (rest.isNotEmpty()) opt("http-header-fields", rest.joinToString(","))
+        opt("glsl-shaders", File.createTempFile("kinora-glass", ".glsl").apply { deleteOnExit(); writeText(glassShader()) }.absolutePath)
         l.mpv_request_log_messages(c, "warn")
         if (l.mpv_initialize(c) < 0) { _state.update { it.copy(status = PlayStatus.ERROR, error = PlayerError("libmpv could not initialise")) }; return }
         if (req.startMs > 0) l.mpv_set_property_string(c, "start", (req.startMs / 1000.0).toString())
@@ -147,6 +184,7 @@ class MpvEngine : PlayerEngine {
             val now = System.currentTimeMillis()
             if (loaded && now >= nextPoll) {
                 nextPoll = now + 400
+                applyGlass()
                 val pos = str(l, c, "time-pos")?.toDoubleOrNull() ?: 0.0
                 val dur = str(l, c, "duration")?.toDoubleOrNull() ?: 0.0
                 val cache = str(l, c, "demuxer-cache-time")?.toDoubleOrNull() ?: pos

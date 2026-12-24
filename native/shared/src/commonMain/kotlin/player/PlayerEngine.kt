@@ -49,6 +49,11 @@ interface PlayerEngine {
     fun setSpeed(speed: Float)
     fun selectAudio(id: String)
 
+    /** true when the engine itself blurs the picture behind the glass panels (x, y, width, height, corner radius as fractions of the window) */
+    val blursGlass: Boolean get() = false
+    fun setGlass(rects: List<List<Float>>) {}
+    fun setZoom(on: Boolean) {}
+
     /** null turns subtitles off */
     fun selectSubtitle(id: String?)
     fun release()

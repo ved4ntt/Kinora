@@ -136,7 +136,6 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             if (controller == null && pick != null) begin(pick)
             return@LaunchedEffect
         }
-        if (!prefs.autoPlay) { showSources = true; return@LaunchedEffect }
         snapshotFlow { ranked.any { it.playable } }.first { it }
         delay(2_500) // let the other add-ons answer, then take the best of everything found so far
         if (controller == null) StreamRanking.autoPick(ranked, rankPrefs)?.let { begin(it) }
@@ -155,14 +154,17 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     val glass = remember { dev.chrisbanes.haze.HazeState() }
     val playingHdr = queue.getOrNull(ui?.sourceIndex ?: 0)?.info?.hdr
     val canBlur = engine?.engine == app.kinora.core.Engine.MEDIA3 && (playingHdr == null || playingHdr == Hdr.NONE)
-    androidx.compose.runtime.SideEffect { VideoGlass.haze = if (canBlur) glass else null }
-    DisposableEffect(Unit) { onDispose { VideoGlass.haze = null } }
+    androidx.compose.runtime.SideEffect { VideoGlass.haze = if (canBlur) glass else null; VideoGlass.external = engine?.blursGlass == true }
+    DisposableEffect(Unit) { onDispose { VideoGlass.haze = null; VideoGlass.external = false } }
+    LaunchedEffect(engine) { snapshotFlow { VideoGlass.rects.values.toList() }.collect { engine?.setGlass(it) } }
+    var zoom by remember { mutableStateOf(false) }
+    LaunchedEffect(engine) { engine?.setZoom(zoom) }
     val segments by produceState(emptyList<Triple<String, Long, Long>>(), req.videoId) { value = repo.segments(req.videoId) }
     var showQuality by remember { mutableStateOf(false) }
     var audioPanel by remember { mutableStateOf(false) }
     var speed by remember { mutableStateOf(1f) }
     val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
-    val sheetOpen = ui?.failed == true || (controller == null && (showSources || (!searching && streams.isNotEmpty())))
+    val sheetOpen = false // sources are always chosen automatically
     val panelOpen = sheetOpen || showTracks || showQuality || showInfo || showSources || showSpeed
     fun closePanels() { showSources = false; showTracks = false; showQuality = false; showInfo = false; showSpeed = false }
     fun stepSpeed(by: Int) {
@@ -203,7 +205,6 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                     Key.DirectionRight, Key.L -> { ctl?.seekBy(10_000); true }
                     Key.Escape -> { if (showSources || showTracks || showQuality || showInfo || showSpeed) closePanels() else onBack(); true }
                     Key.N -> { req.next?.let(onNext); true }
-                    Key.S -> { val open = !showSources; closePanels(); showSources = open; true }
                     Key.C -> { val open = !showTracks; closePanels(); audioPanel = false; showTracks = open; true }
                     Key.RightBracket -> { stepSpeed(1); true }
                     Key.LeftBracket -> { stepSpeed(-1); true }
@@ -233,21 +234,32 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     ) {
 
         // while nothing is on screen yet: the title breathes, and the user is told what is happening
+        if (!everStarted) coil3.compose.AsyncImage(
+            model = req.preview.background ?: req.preview.poster, contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop, alpha = 0.45f, modifier = Modifier.fillMaxSize().background(Color.Black),
+        )
         if (!everStarted) Loading(
             req.title,
             ui?.notice ?: when {
-                streams.isEmpty() && !searching -> "No sources were found for this title"
+                !searching && ranked.none { it.playable } -> "No playable source was found"
                 streams.isEmpty() -> "Finding sources ..."
                 else -> "Found ${streams.size} sources, picking the best one ..."
             },
-            ui?.failed == true || (streams.isEmpty() && !searching),
+            ui?.failed == true || (!searching && ranked.none { it.playable }),
             art,
         )
 
         AnimatedVisibility(everStarted && !visible && !panelOpen && !locked && st?.playing == false && st?.status == PlayStatus.READY, enter = fadeIn(tween(400)), exit = fadeOut(tween(200))) {
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xD9000000), Color.Transparent)))) {
                 Column(Modifier.align(Alignment.CenterStart).padding(40.dp).widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Txt(req.title, T.display(Color.White), maxLines = 2)
+                    TitleArt(req.title, art)
+                    Txt(
+                        listOfNotNull(
+                            req.videoId.split(":").let { if (it.size == 3) "Season ${it[1]}, Episode ${it[2]}" else null },
+                            req.preview.year ?: req.preview.releaseInfo, req.preview.imdbRating?.let { "★ $it" }, req.preview.genres.take(2).joinToString(", ").ifEmpty { null },
+                        ).joinToString("    "),
+                        T.small(Color.White),
+                    )
                     req.preview.description?.let { Txt(it, T.body(K.muted), maxLines = 4) }
                     Txt(Clock.clock((st?.positionMs ?: 0L) / 1000) + " of " + Clock.clock((st?.durationMs ?: 0L) / 1000), T.small())
                 }
@@ -278,6 +290,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                 hasNext = req.next != null, onNext = { req.next?.let(onNext) },
                 speed = speed, onSpeed = { val o = !showSpeed; closePanels(); showSpeed = o },
                 onInfo = { closePanels(); showInfo = true }, onLock = { locked = true; visible = false },
+                onZoom = { zoom = !zoom; engine?.setZoom(zoom) },
             )
         }
 
@@ -318,9 +331,17 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             for (r in playable.filter { inCategory(it, h, lang) }.take(30))
                 MenuRow(r.info.stream.addonName + (r.info.sizeBytes?.let { ", " + gb(it) } ?: ""), cur != null && streamKey(r.info.stream) == streamKey(cur.info.stream)) { closePanels(); begin(r) }
         }
-        if (showInfo) PopMenu("INFO", Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 64.dp)) {
-            for (line in listOfNotNull(req.preview.releaseInfo ?: req.preview.year, req.preview.genres.firstOrNull(), req.preview.description, st?.videoInfo, st?.audioTracks?.firstOrNull { it.selected }?.label, cur?.info?.stream?.addonName))
-                Txt(line, T.small(Color.White), Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
+        if (showInfo) PopMenu("INFO", Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 76.dp)) {
+            val s = cur?.info
+            for (line in listOfNotNull(
+                req.title,
+                listOfNotNull(req.preview.year ?: req.preview.releaseInfo, req.preview.runtime, req.preview.imdbRating?.let { "★ $it" }).joinToString("    ").ifEmpty { null },
+                req.preview.genres.joinToString(", ").ifEmpty { null }, req.preview.description,
+                st?.videoInfo?.let { "Video: $it" }, s?.hdr?.takeIf { it != Hdr.NONE }?.let { "HDR: " + it.name.replace('_', ' ') },
+                s?.audio?.joinToString(", ") { it.name }?.ifEmpty { null }?.let { "Audio: $it" }, st?.audioTracks?.firstOrNull { it.selected }?.let { "Track: " + it.label },
+                st?.subtitleTracks?.firstOrNull { it.selected }?.let { "Subtitles: " + it.label },
+                s?.sizeBytes?.let { "Size: " + gb(it) }, s?.source?.ifEmpty { null }, s?.stream?.addonName?.let { "From: $it" },
+            )) Txt(line, T.small(Color.White), Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
         }
         /* old side panels, kept until the new menus are confirmed
         if (showQuality) Column(Modifier.align(Alignment.CenterEnd).sidePanel(280.dp).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -345,10 +366,10 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             Modifier.align(Alignment.CenterEnd),
         )
         */
-        if (sheetOpen) SourceSheet(
-            ranked = ranked, searching = searching, currentIndex = ui?.sourceIndex, failed = ui?.failed == true,
-            onPick = { begin(it) }, onClose = { if (ui?.failed == true || (controller == null && !searching)) onBack() else closePanels() }, modifier = Modifier.align(Alignment.CenterEnd),
-        )
+        if (ui?.failed == true) Column(Modifier.align(Alignment.Center).width(280.dp).padding(top = 120.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            GlassTextButton("Try again") { ranked.firstOrNull { it.playable }?.let { begin(it) } }
+            GlassTextButton("Go back", onClick = onBack)
+        }
     }
         }
     }

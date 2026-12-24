@@ -27,18 +27,35 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import app.kinora.core.Clock
 import coil3.compose.AsyncImage
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.platform.LocalDensity
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 
 /** set by the player while the video can be blurred */
-object VideoGlass { var haze by mutableStateOf<HazeState?>(null) }
+object VideoGlass {
+    var haze by mutableStateOf<HazeState?>(null)
+    /** the engine blurs the picture itself (Windows): it needs to know where the panels are */
+    var external by mutableStateOf(false)
+    val rects = mutableStateMapOf<Any, List<Float>>()
+}
 
 /** pure blur, no colour tint; `fill` is only for surfaces that cannot be blurred */
 @Composable
 fun Modifier.frost(shape: Shape, fill: Color = Color(0x14FFFFFF)): Modifier {
     val haze = VideoGlass.haze
-    val base = clip(shape)
-    return (if (haze != null) base.hazeEffect(haze) { blurRadius = 32.dp; tints = emptyList(); noiseFactor = 0f } else base.background(fill))
+    val id = remember { Any() }
+    val round = with(LocalDensity.current) { 18.dp.toPx() }
+    DisposableEffect(id) { onDispose { VideoGlass.rects.remove(id) } }
+    val base = onGloballyPositioned { c ->
+        val r = c.boundsInRoot()
+        val s = c.findRootCoordinates().size
+        if (s.width > 0 && s.height > 0) VideoGlass.rects[id] = listOf(r.left / s.width, r.top / s.height, r.width / s.width, r.height / s.height, (if (shape == CircleShape) minOf(r.width, r.height) / 2 else round) / s.height)
+    }.clip(shape)
+    val flat = if (VideoGlass.external && fill.alpha > 0.5f) Color(0x1F000000) else fill
+    return (if (haze != null) base.hazeEffect(haze) { blurRadius = 26.dp; tints = emptyList(); noiseFactor = 0f } else base.background(flat))
         .border(1.dp, Color(0x2EFFFFFF), shape)
 }
 
@@ -63,7 +80,7 @@ fun TvControls(
     title: String, logo: String?, playing: Boolean, position: Long, duration: Long, buffered: Long, info: String,
     onBack: () -> Unit, onToggle: () -> Unit, onSeekBy: (Long) -> Unit, onSeek: (Long) -> Unit, onSources: () -> Unit, onTracks: () -> Unit,
     hasNext: Boolean, onNext: () -> Unit, speed: Float, onSpeed: () -> Unit,
-    episode: String, onAudio: () -> Unit, onQuality: () -> Unit, onInfo: () -> Unit, onLock: () -> Unit,
+    episode: String, onAudio: () -> Unit, onQuality: () -> Unit, onInfo: () -> Unit, onLock: () -> Unit, onZoom: () -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(260.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000)))))
@@ -89,13 +106,13 @@ fun TvControls(
                     CapIcon(Ic.SPEED, onSpeed)
                     CapIcon(Ic.AUDIO, onAudio)
                     CapIcon(Ic.CC, onTracks)
-                    CapIcon(Ic.LIST, onSources)
                     if (hasNext) CapIcon(Ic.NEXT, onNext)
                 }
             }
             TvSeekBar(position, duration, buffered, onSeek)
-            Pressable(Modifier.padding(top = 8.dp), onClick = onInfo) {
-                Box(Modifier.frost(CircleShape).padding(horizontal = 20.dp, vertical = 8.dp)) { Txt("Info", T.small(Color.White)) }
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Cap { CapIcon(Ic.INFO, onInfo) }
+                Cap { CapIcon(Ic.FULLSCREEN, onZoom) }
             }
         }
     }

@@ -56,6 +56,8 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
 
     private val main = Handler(Looper.getMainLooper())
     private var player by mutableStateOf<ExoPlayer?>(null)
+    private var zoom by mutableStateOf(false)
+    override fun setZoom(on: Boolean) { zoom = on }
     @Volatile private var released = false
 
     private val ticker = object : Runnable {
@@ -205,7 +207,7 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 }
             },
-            update = { it.player = p },
+            update = { it.player = p; it.resizeMode = if (zoom) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT },
         ) }
     }
 }
