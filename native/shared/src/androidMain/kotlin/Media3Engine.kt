@@ -4,7 +4,12 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.compose.runtime.key
+import app.kinora.shared.R
+import app.kinora.ui.VideoGlass
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -189,10 +194,11 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
     @Composable
     override fun Surface(modifier: Modifier) {
         val p = player
-        AndroidView(
-            modifier = modifier,
+        val haze = VideoGlass.haze
+        key(haze != null) { AndroidView(
+            modifier = if (haze != null) modifier.hazeSource(haze) else modifier,
             factory = { c ->
-                PlayerView(c).apply {
+                (if (haze != null) LayoutInflater.from(c).inflate(R.layout.kinora_texture_player, null) as PlayerView else PlayerView(c)).apply {
                     useController = false
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
@@ -200,6 +206,6 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
                 }
             },
             update = { it.player = p },
-        )
+        ) }
     }
 }

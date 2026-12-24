@@ -151,6 +151,12 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     val engine = c?.engine?.collectAsState()?.value
     val st = ui?.state
     LaunchedEffect(ui?.started) { if (ui?.started == true) everStarted = true }
+    // real blur needs Android's Media3 on a TextureView; HDR keeps the normal surface so it stays HDR
+    val glass = remember { dev.chrisbanes.haze.HazeState() }
+    val playingHdr = queue.getOrNull(ui?.sourceIndex ?: 0)?.info?.hdr
+    val canBlur = engine?.engine == app.kinora.core.Engine.MEDIA3 && (playingHdr == null || playingHdr == Hdr.NONE)
+    androidx.compose.runtime.SideEffect { VideoGlass.haze = if (canBlur) glass else null }
+    DisposableEffect(Unit) { onDispose { VideoGlass.haze = null } }
     val segments by produceState(emptyList<Triple<String, Long, Long>>(), req.videoId) { value = repo.segments(req.videoId) }
     var showQuality by remember { mutableStateOf(false) }
     var audioPanel by remember { mutableStateOf(false) }
@@ -198,7 +204,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                     Key.Escape -> { if (showSources || showTracks || showQuality || showInfo || showSpeed) closePanels() else onBack(); true }
                     Key.N -> { req.next?.let(onNext); true }
                     Key.S -> { val open = !showSources; closePanels(); showSources = open; true }
-                    Key.C -> { val open = !showTracks; closePanels(); showTracks = open; true }
+                    Key.C -> { val open = !showTracks; closePanels(); audioPanel = false; showTracks = open; true }
                     Key.RightBracket -> { stepSpeed(1); true }
                     Key.LeftBracket -> { stepSpeed(-1); true }
                     Key.Zero -> { ctl?.seekTo(0); true }
@@ -219,6 +225,9 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                 detectTapGestures(
                     onTap = { if (locked || !visible) { visible = true; activity++ } else if (mouse) ctl?.togglePlay() else visible = false },
                     onDoubleTap = { x -> if (!locked) ctl?.seekBy(if (x.x < size.width / 2) -10_000L else 10_000L) },
+                    // hold for 2x, let go to return
+                    onLongPress = { if (!locked) ctl?.engine?.value?.setSpeed(2f) },
+                    onPress = { tryAwaitRelease(); ctl?.engine?.value?.setSpeed(speed) },
                 )
             },
     ) {
@@ -238,7 +247,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         AnimatedVisibility(everStarted && !visible && !panelOpen && !locked && st?.playing == false && st?.status == PlayStatus.READY, enter = fadeIn(tween(400)), exit = fadeOut(tween(200))) {
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xD9000000), Color.Transparent)))) {
                 Column(Modifier.align(Alignment.CenterStart).padding(40.dp).widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TitleArt(req.title, art)
+                    Txt(req.title, T.display(Color.White), maxLines = 2)
                     req.preview.description?.let { Txt(it, T.body(K.muted), maxLines = 4) }
                     Txt(Clock.clock((st?.positionMs ?: 0L) / 1000) + " of " + Clock.clock((st?.durationMs ?: 0L) / 1000), T.small())
                 }
@@ -255,7 +264,8 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             GlassTextButton("Unlock controls") { locked = false; activity++ }
         }
 
-        AnimatedVisibility((visible || !everStarted) && !sheetOpen && !locked, enter = fadeIn(tween(180)), exit = fadeOut(tween(300))) {
+        if (!everStarted && mouse && visible) Pressable(Modifier.padding(28.dp), onClick = onBack) { Icon(Ic.CLOSE, Color.White, 22.dp) }
+        AnimatedVisibility(visible && everStarted && !sheetOpen && !locked, enter = fadeIn(tween(180)), exit = fadeOut(tween(300))) {
             TvControls(
                 logo = art, title = req.title, playing = st?.playing == true, position = st?.positionMs ?: 0, duration = st?.durationMs ?: 0, buffered = st?.bufferedMs ?: 0,
                 info = listOfNotNull(st?.videoInfo, ui?.engine?.name?.lowercase()).joinToString("  ·  "),
@@ -279,11 +289,11 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             }
         }
 
-        // every menu opens in the same place: a sheet on the right, the picture dimmed, a tap outside closes it
+        // a tap outside closes whatever is open; only the full source list dims the picture
         if (panelOpen) Box(Modifier.fillMaxSize().background(if (sheetOpen) Color(0x99000000) else Color.Transparent).pointerInput(Unit) { detectTapGestures { closePanels() } })
         val cur = queue.getOrNull(ui?.sourceIndex ?: 0)
         val h = pickH ?: cur?.info?.height
-        val lang = pickL ?: cur?.info?.languages?.firstOrNull()
+        val lang = pickL ?: cur?.info?.languages?.let { have -> rankPrefs.languages.firstOrNull { it in have } ?: have.firstOrNull() }
         val playable = ranked.filter { it.playable }
         fun inCategory(r: Ranked, q: Int?, l: String?) = (q == null || q == 0 || r.info.height == q) && (l == null || l in r.info.languages)
         fun switchTo(q: Int?, l: String?) { pickH = q; pickL = l; closePanels(); playable.firstOrNull { inCategory(it, q, l) }?.let { begin(it) } }
@@ -351,8 +361,7 @@ private fun Loading(title: String, message: String, failed: Boolean, logo: Strin
     val a by t.animateFloat(0.55f, 1f, infiniteRepeatable(tween(2200), RepeatMode.Reverse))
     Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         TitleArt(title, logo, Modifier.scale(if (failed) 1f else s), Alignment.Center)
-        Spacer(Modifier.height(18.dp))
-        Txt(message, T.body(K.muted))
+        if (failed) Txt(message, T.body(K.muted), Modifier.padding(top = 18.dp))
     }
 }
 

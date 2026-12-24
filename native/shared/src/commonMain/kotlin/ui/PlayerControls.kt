@@ -27,10 +27,20 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import app.kinora.core.Clock
 import coil3.compose.AsyncImage
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
 
-/** neutral glass: lighter than black, never milky */
-fun Modifier.frost(shape: Shape, fill: Color = Color(0x66707074)): Modifier =
-    clip(shape).background(fill).border(1.dp, Color(0x2EFFFFFF), shape)
+/** set by the player while the video can be blurred */
+object VideoGlass { var haze by mutableStateOf<HazeState?>(null) }
+
+/** pure blur, no colour tint; `fill` is only for surfaces that cannot be blurred */
+@Composable
+fun Modifier.frost(shape: Shape, fill: Color = Color(0x14FFFFFF)): Modifier {
+    val haze = VideoGlass.haze
+    val base = clip(shape)
+    return (if (haze != null) base.hazeEffect(haze) { blurRadius = 32.dp; tints = emptyList(); noiseFactor = 0f } else base.background(fill))
+        .border(1.dp, Color(0x2EFFFFFF), shape)
+}
 
 /** the title's own lettering: the add-on's logo, else Metahub's for IMDb ids */
 fun artUrl(logo: String?, id: String): String? =
@@ -72,7 +82,7 @@ fun TvControls(
             Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
                     if (episode.isNotEmpty()) Txt(episode, T.small(Color.White), maxLines = 1)
-                    TitleArt(title, logo)
+                    Txt(title, T.title(Color.White), maxLines = 1)
                 }
                 Cap {
                     CapIcon(Ic.QUALITY, onQuality)
@@ -148,7 +158,7 @@ private fun TvSeekBar(position: Long, duration: Long, buffered: Long, onSeek: (L
 @Composable
 fun PopMenu(title: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.width(240.dp).heightIn(max = 280.dp).frost(RoundedCornerShape(18.dp), Color(0xE655555A))
+        modifier.width(240.dp).heightIn(max = 280.dp).frost(RoundedCornerShape(18.dp), Color(0xB3000000))
             .pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).padding(8.dp),
     ) {
         Txt(title, T.tiny(Color(0xB3FFFFFF)), Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
