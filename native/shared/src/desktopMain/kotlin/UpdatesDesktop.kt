@@ -1,0 +1,33 @@
+package app.kinora.ui
+
+import app.kinora.data.PlatformServices
+import java.io.File
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+actual suspend fun fetchText(url: String): String = withContext(Dispatchers.IO) { URL(url).readText() }
+
+actual suspend fun downloadAndInstall(svc: PlatformServices, url: String, name: String, onProgress: (Float) -> Unit) {
+    val file = File(System.getProperty("java.io.tmpdir"), name)
+    withContext(Dispatchers.IO) {
+        val connection = URL(url).openConnection()
+        val total = connection.contentLengthLong
+        var done = 0L
+        connection.getInputStream().use { input ->
+            file.outputStream().use { out ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    out.write(buffer, 0, n)
+                    done += n
+                    if (total > 0) onProgress(done.toFloat() / total)
+                }
+            }
+        }
+        check(total <= 0 || done == total) { "incomplete download" }
+    }
+    // the MSI upgrades the installed Kinora in place and asks to close it if needed
+    ProcessBuilder("msiexec", "/i", file.absolutePath).start()
+}

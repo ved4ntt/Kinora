@@ -25,7 +25,7 @@ class SharedPrefsStore(private val prefs: SharedPreferences) : KeyValueStore {
 }
 
 /** Everything Android-specific the shared app needs: real decoder detection, the two engines, the browser. */
-class AndroidServices(private val ctx: Context) : PlatformServices {
+class AndroidServices(internal val ctx: Context) : PlatformServices {
     override val platform = Platform.ANDROID
     override val transport: HttpTransport = createTransport()
     override val store: KeyValueStore = SharedPrefsStore(ctx.getSharedPreferences("kinora", Context.MODE_PRIVATE))

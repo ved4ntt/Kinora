@@ -234,11 +234,14 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     ) {
 
         // while nothing is on screen yet: the title breathes, and the user is told what is happening
-        if (!everStarted) coil3.compose.AsyncImage(
+        // Phase 2 intro: the artwork and title grow and fade into the picture
+        AnimatedVisibility(!everStarted, enter = fadeIn(), exit = fadeOut(tween(700)) + androidx.compose.animation.scaleOut(tween(700), targetScale = 1.12f)) {
+        Box(Modifier.fillMaxSize()) {
+        coil3.compose.AsyncImage(
             model = req.preview.background ?: req.preview.poster, contentDescription = null,
             contentScale = androidx.compose.ui.layout.ContentScale.Crop, alpha = 0.45f, modifier = Modifier.fillMaxSize().background(Color.Black),
         )
-        if (!everStarted) Loading(
+        Loading(
             req.title,
             ui?.notice ?: when {
                 !searching && ranked.none { it.playable } -> "No playable source was found"
@@ -248,6 +251,21 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             ui?.failed == true || (!searching && ranked.none { it.playable }),
             art,
         )
+        } }
+
+        // what is playing, said once and quietly
+        var badge by remember { mutableStateOf(false) }
+        LaunchedEffect(everStarted) { if (everStarted) { badge = true; delay(4_500); badge = false } }
+        AnimatedVisibility(badge, Modifier.align(Alignment.TopEnd).padding(28.dp), enter = fadeIn(tween(500)), exit = fadeOut(tween(800))) {
+            val playing = queue.getOrNull(ui?.sourceIndex ?: 0)?.info
+            Txt(
+                listOfNotNull(
+                    playing?.height?.takeIf { it > 0 }?.let { qName(it) }, playing?.hdr?.takeIf { it != Hdr.NONE }?.let { it.name.replace('_', ' ') },
+                    st?.audioTracks?.firstOrNull { it.selected }?.label,
+                ).joinToString("    "),
+                T.small(Color.White),
+            )
+        }
 
         AnimatedVisibility(everStarted && !visible && !panelOpen && !locked && st?.playing == false && st?.status == PlayStatus.READY, enter = fadeIn(tween(400)), exit = fadeOut(tween(200))) {
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xD9000000), Color.Transparent)))) {

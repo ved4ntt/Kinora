@@ -91,6 +91,8 @@ fun KinoraApp(svc: PlatformServices, deepLink: StateFlow<String?>) {
             splash = false
         }
 
+        LaunchedEffect(Unit) { Updates.auto(svc) }
+
         PlatformBackHandler(enabled = authOpen || stack.size > 1) { if (authOpen) authOpen = false else stack.removeLastOrNull() }
 
         fun open(m: MetaPreview) { stack.add(Route.Details(m)) }
@@ -139,6 +141,7 @@ fun KinoraApp(svc: PlatformServices, deepLink: StateFlow<String?>) {
                         AuthScreen(repo, svc, onDone = { authOpen = false }, onBack = { authOpen = false })
                     }
                 }
+                if (!splash && top !is Route.Play) UpdatePopup(svc)
                 Splash(splash)
             }
         }

@@ -147,6 +147,22 @@ fun SettingsScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, 
             }
         }
         item {
+            Group("UPDATES") {
+                var autoUp by remember { mutableStateOf(svc.store.get("autoUpdate") != "off") }
+                SettingRow("Check for updates", Updates.status.ifEmpty { "Version ${svc.appVersion}" }) {
+                    Pressable(onClick = { scope.launch { Updates.check(svc) } }) { Txt("Check", T.body(K.accent)) }
+                }
+                Updates.release?.let { r ->
+                    SettingRow("Kinora ${r.version}", r.notes.take(500)) {
+                        Pressable(onClick = { Updates.start(svc) }) { Txt(if (Updates.busy) "Working..." else "Update", T.body(K.accent)) }
+                    }
+                }
+                SettingRow("Check when Kinora starts", "Shows what is new and offers the download") {
+                    KSwitch(autoUp) { autoUp = it; svc.store.put("autoUpdate", if (it) "on" else "off") }
+                }
+            }
+        }
+        item {
             Group("ABOUT") {
                 SettingRow("Kinora", "Version ${svc.appVersion}  ·  ${svc.platform.name.lowercase()}") {}
                 SettingRow("Open source licences", "Third-party components used by this app") { Pressable(onClick = { svc.openUrl("https://github.com/ved4ntt/Kinora/blob/main/native/docs/LICENSES.md") }) { Txt("View", T.body(K.accent)) } }
