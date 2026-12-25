@@ -104,6 +104,8 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     var locked by remember { mutableStateOf(false) }
     var everStarted by remember { mutableStateOf(false) } // the cinematic loader is for the first start only
     var showSpeed by remember { mutableStateOf(false) }
+    var showEpisodes by remember { mutableStateOf(false) }
+    var showChapters by remember { mutableStateOf(false) }
     var queue by remember { mutableStateOf<List<Ranked>>(emptyList()) }
     var pickH by remember { mutableStateOf<Int?>(null) }
     var pickL by remember { mutableStateOf<String?>(null) }
@@ -139,7 +141,11 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         }
         snapshotFlow { ranked.any { it.playable } }.first { it }
         delay(2_500) // let the other add-ons answer, then take the best of everything found so far
-        if (controller == null) StreamRanking.autoPick(ranked, rankPrefs)?.let { begin(it) }
+        if (controller == null) StreamRanking.autoPick(ranked, rankPrefs)?.let { top ->
+            // among the best few of the same quality, the add-on that played well last time goes first
+            val good = svc.store.get("goodAddon")
+            begin(ranked.take(5).firstOrNull { it.playable && it.info.height == top.info.height && it.info.stream.addonName == good } ?: top)
+        }
     }
     DisposableEffect(Unit) { onDispose { controller?.release() } }
     DisposableEffect(Unit) { svc.setPlayerLandscape(true); onDispose { svc.setPlayerLandscape(false) } }
@@ -166,17 +172,58 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     var speed by remember { mutableStateOf(1f) }
     val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
     val sheetOpen = false // sources are always chosen automatically
-    val panelOpen = sheetOpen || showTracks || showQuality || showInfo || showSources || showSpeed
-    fun closePanels() { showSources = false; showTracks = false; showQuality = false; showInfo = false; showSpeed = false }
+    val panelOpen = sheetOpen || showTracks || showQuality || showInfo || showSources || showSpeed || showEpisodes || showChapters
+    fun closePanels() { showSources = false; showTracks = false; showQuality = false; showInfo = false; showSpeed = false; showEpisodes = false; showChapters = false }
     var volume by remember { mutableStateOf(100f) }
     var bright by remember { mutableStateOf(0.6f) }
     var subScale by remember { mutableStateOf(1f) }
     var subDelay by remember { mutableStateOf(0f) }
+    var subYellow by remember { mutableStateOf(false) }
+    var subBox by remember { mutableStateOf(false) }
+    var subPos by remember { mutableStateOf(100f) }
+    // the series' episodes: for the panel, and so that "next" keeps working past the first hand-over
+    var videos by remember { mutableStateOf<List<app.kinora.core.Video>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        if (req.videoId != req.preview.id) videos = repo.meta(req.preview.type, req.preview.id)?.videos.orEmpty()
+            .filter { it.season != null && it.episode != null }.sortedWith(compareBy({ it.season }, { it.episode }))
+    }
+    fun requestFor(v: app.kinora.core.Video) = PlayRequest(req.preview, v.id, "${req.preview.name}  S${v.season} E${v.episode}", 0)
+    val here = videos.indexOfFirst { it.id == req.videoId }
+    val nextReq: PlayRequest? = req.next ?: videos.getOrNull(if (here >= 0) here + 1 else -1)?.let { requestFor(it) }
+    val chapters = remember(engine, st?.durationMs) { engine?.chapters().orEmpty() }
     var audioDelay by remember { mutableStateOf(0f) }
     var hud by remember { mutableStateOf("") }
     LaunchedEffect(hud) { if (hud.isNotEmpty()) { delay(1_200); hud = "" } }
     DisposableEffect(Unit) { onDispose { svc.setBrightness(-1f) } }
     fun setVol(v: Float) { volume = v.coerceIn(0f, 100f); controller?.engine?.value?.tune("volume", volume); hud = "Volume ${volume.toInt()}%" }
+    // Settings > Player
+    val holdLabel = svc.store.get("holdSpeed") ?: "2"
+    val tapSeek = (svc.store.get("tapSeek")?.toLongOrNull() ?: 10L) * 1_000
+    val gestures = svc.store.get("gestures") != "off"
+    val pauseScreen = svc.store.get("pauseScreen") != "off"
+    val autoNext = svc.store.get("autoNext") != "off"
+    var holding by remember { mutableStateOf(false) }
+    var hint by remember { mutableStateOf(svc.store.get("gestureHint") == null) }
+    // SmartStream: three long stalls (or one very long one) step down to a lighter source; the position is kept
+    var stalls by remember(controller) { mutableStateOf(0) }
+    val stalled = everStarted && ui?.started == true && st?.status == PlayStatus.BUFFERING
+    LaunchedEffect(stalled) {
+        if (!stalled) return@LaunchedEffect
+        delay(3_000) // short waits, like after seeking, do not count
+        stalls++
+        if (stalls < 3) delay(12_000)
+        val now = queue.getOrNull(ui?.sourceIndex ?: 0)?.info ?: return@LaunchedEffect
+        ranked.firstOrNull { it.playable && it.info.height in 1 until now.height }?.let {
+            hud = "Slow connection, switching to ${qName(it.info.height)}"
+            begin(it)
+        }
+    }
+    // remember which add-on actually played well
+    LaunchedEffect(ui?.started, ui?.sourceIndex) {
+        if (ui?.started != true) return@LaunchedEffect
+        delay(60_000)
+        queue.getOrNull(ui?.sourceIndex ?: 0)?.let { svc.store.put("goodAddon", it.info.stream.addonName) }
+    }
     fun stepSpeed(by: Int) {
         speed = speeds[(speeds.indexOf(speed) + by).mod(speeds.size)]
         engine?.setSpeed(speed)
@@ -185,7 +232,8 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     LaunchedEffect(engine) { engine?.setSpeed(speed) }
     LaunchedEffect(st?.status) {
         // the next episode follows by itself when this one ends
-        if (st?.status == PlayStatus.ENDED && req.next != null) { delay(1_200); onNext(req.next) }
+        val n = nextReq
+        if (autoNext && st?.status == PlayStatus.ENDED && n != null) { delay(1_200); onNext(n) }
     }
     val focus = remember { FocusRequester() }
     var mouse by remember { mutableStateOf(false) }
@@ -218,7 +266,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                     Key.M -> { setVol(if (volume > 0f) 0f else 100f); true }
                     Key.F -> { WindowControl.toggle(); true }
                     Key.Escape -> { if (showSources || showTracks || showQuality || showInfo || showSpeed) closePanels() else onBack(); true }
-                    Key.N -> { req.next?.let(onNext); true }
+                    Key.N -> { nextReq?.let(onNext); true }
                     Key.C -> { val open = !showTracks; closePanels(); audioPanel = false; showTracks = open; true }
                     Key.RightBracket -> { stepSpeed(1); true }
                     Key.LeftBracket -> { stepSpeed(-1); true }
@@ -242,7 +290,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                 var moved = androidx.compose.ui.geometry.Offset.Zero
                 var active = false
                 detectDragGestures(
-                    onDragStart = { from = it; moved = androidx.compose.ui.geometry.Offset.Zero; active = !locked && !mouse && it.x > 60f && it.x < size.width - 60f && it.y > 60f && it.y < size.height - 60f },
+                    onDragStart = { from = it; moved = androidx.compose.ui.geometry.Offset.Zero; active = gestures && !locked && !mouse && it.x > 60f && it.x < size.width - 60f && it.y > 60f && it.y < size.height - 60f },
                     onDragEnd = { if (active && kotlin.math.abs(moved.x) > kotlin.math.abs(moved.y)) ctl?.seekBy((moved.x / size.width * 180_000).toLong()) },
                 ) { change, step ->
                     if (active) {
@@ -257,10 +305,10 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { if (locked || !visible) { visible = true; activity++ } else if (mouse) ctl?.togglePlay() else visible = false },
-                    onDoubleTap = { x -> if (!locked) ctl?.seekBy(if (x.x < size.width / 2) -10_000L else 10_000L) },
+                    onDoubleTap = { x -> if (!locked) ctl?.seekBy(if (x.x < size.width / 2) -tapSeek else tapSeek) },
                     // hold for 2x, let go to return
-                    onLongPress = { if (!locked) ctl?.engine?.value?.setSpeed(2f) },
-                    onPress = { tryAwaitRelease(); ctl?.engine?.value?.setSpeed(speed) },
+                    onLongPress = { if (!locked) { holding = true; ctl?.engine?.value?.setSpeed(holdLabel.toFloatOrNull() ?: 2f) } },
+                    onPress = { tryAwaitRelease(); holding = false; ctl?.engine?.value?.setSpeed(speed) },
                 )
             },
     ) {
@@ -285,6 +333,11 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         )
         } }
 
+        if (holding) Txt("${holdLabel}x", T.body(Color.White), Modifier.align(Alignment.TopCenter).padding(top = 28.dp))
+        if (hint && everStarted && gestures && svc.platform == app.kinora.core.Platform.ANDROID) Column(Modifier.align(Alignment.Center).widthIn(max = 360.dp).frost(RoundedCornerShape(18.dp), Color(0xB3000000)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Txt("Swipe sideways to seek, and up or down for brightness (left) and volume (right). Double-tap to jump, hold to speed up.", T.small(Color.White))
+            GlassTextButton("Got it") { hint = false; svc.store.put("gestureHint", "seen") }
+        }
         if (hud.isNotEmpty()) Txt(hud, T.body(Color.White), Modifier.align(Alignment.TopCenter).padding(top = 72.dp))
 
         // what is playing, said once and quietly
@@ -301,7 +354,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             )
         }
 
-        AnimatedVisibility(everStarted && !visible && !panelOpen && !locked && st?.playing == false && st?.status == PlayStatus.READY, enter = fadeIn(tween(400)), exit = fadeOut(tween(200))) {
+        AnimatedVisibility(pauseScreen && everStarted && !visible && !panelOpen && !locked && st?.playing == false && st?.status == PlayStatus.READY, enter = fadeIn(tween(400)), exit = fadeOut(tween(200))) {
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xD9000000), Color.Transparent)))) {
                 Column(Modifier.align(Alignment.CenterStart).padding(40.dp).widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     TitleArt(req.title, art)
@@ -319,10 +372,8 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         }
 
         val switching = everStarted && ui?.started != true && ui?.failed != true
-        if (!panelOpen && (switching || (everStarted && st?.status == PlayStatus.BUFFERING))) Row(Modifier.align(Alignment.TopCenter).padding(top = 30.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Spinner()
-            if (switching) Txt("Switching source", T.small(K.text))
-        }
+        // loading sits where play/pause is
+        if (!panelOpen && (switching || (everStarted && st?.status == PlayStatus.BUFFERING))) Box(Modifier.align(Alignment.Center)) { Spinner() }
 
         if (locked && visible) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp)) {
             GlassTextButton("Unlock controls") { locked = false; activity++ }
@@ -339,10 +390,15 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                 onAudio = { val o = !(showTracks && audioPanel); closePanels(); showTracks = o; audioPanel = true },
                 onQuality = { val o = !showQuality; closePanels(); showQuality = o },
                 episode = req.videoId.split(":").let { if (it.size == 3) "S${it[1]} · E${it[2]}" else "" },
-                hasNext = req.next != null, onNext = { req.next?.let(onNext) },
+                hasNext = nextReq != null, onNext = { nextReq?.let(onNext) },
                 speed = speed, onSpeed = { val o = !showSpeed; closePanels(); showSpeed = o },
                 onInfo = { closePanels(); showInfo = true }, onLock = { locked = true; visible = false },
                 onZoom = { zoom = !zoom; engine?.setZoom(zoom) },
+                loading = everStarted && (ui?.started != true || st?.status == PlayStatus.BUFFERING),
+                onPip = if (svc.platform == app.kinora.core.Platform.ANDROID) ({ visible = false; svc.enterPip() }) else null,
+                onEpisodes = if (videos.isNotEmpty()) ({ val o = !showEpisodes; closePanels(); showEpisodes = o }) else null,
+                chapters = chapters.map { it.first },
+                onChapters = if (chapters.size > 1) ({ val o = !showChapters; closePanels(); showChapters = o }) else null,
             )
         }
 
@@ -350,7 +406,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         if (seg != null && ui?.started == true && !panelOpen && !locked) Box(Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 200.dp)) {
             val nextUp = seg.first == "outro" && req.next != null
             PrimaryButton(if (nextUp) "Next episode" else if (seg.first == "outro") "Skip credits" else "Skip " + seg.first, Modifier.width(210.dp), icon = Ic.NEXT) {
-                if (nextUp) req.next?.let(onNext) else ctl?.seekTo(seg.third)
+                if (nextUp) nextReq?.let(onNext) else ctl?.seekTo(seg.third)
             }
         }
 
@@ -379,6 +435,10 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         if (showTracks && !audioPanel && st != null) PopMenu("SUBTITLES", at) {
             MenuRow("Bigger text", false) { subScale = (subScale + 0.2f).coerceAtMost(2f); engine?.tune("sub-scale", subScale) }
             MenuRow("Smaller text", false) { subScale = (subScale - 0.2f).coerceAtLeast(0.6f); engine?.tune("sub-scale", subScale) }
+            MenuRow("Yellow text", subYellow) { subYellow = !subYellow; engine?.tune("sub-yellow", if (subYellow) 1f else 0f) }
+            MenuRow("Dark box behind text", subBox) { subBox = !subBox; engine?.tune("sub-box", if (subBox) 1f else 0f) }
+            MenuRow("Move text up", false) { subPos = (subPos - 4f).coerceAtLeast(60f); engine?.tune("sub-pos", subPos) }
+            MenuRow("Move text down", false) { subPos = (subPos + 4f).coerceAtMost(100f); engine?.tune("sub-pos", subPos) }
             if (engine?.canDelay == true) {
                 MenuRow("Show later  +0.5 s", false) { subDelay += 0.5f; engine?.tune("sub-delay", subDelay); hud = "Subtitle delay $subDelay s" }
                 MenuRow("Show earlier  -0.5 s", false) { subDelay -= 0.5f; engine?.tune("sub-delay", subDelay); hud = "Subtitle delay $subDelay s" }
@@ -391,7 +451,15 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         }
         if (showSources && controller != null) PopMenu(listOfNotNull(h?.takeIf { it > 0 }?.let { qName(it) }, lang?.uppercase()).joinToString(", ").ifEmpty { "SOURCES" }, at) {
             for (r in playable.filter { inCategory(it, h, lang) }.take(30))
-                MenuRow(r.info.stream.addonName + (r.info.sizeBytes?.let { ", " + gb(it) } ?: ""), cur != null && streamKey(r.info.stream) == streamKey(cur.info.stream)) { closePanels(); begin(r) }
+                MenuRow(sourceName(r.info.stream) + (r.info.sizeBytes?.let { ", " + gb(it) } ?: ""), cur != null && streamKey(r.info.stream) == streamKey(cur.info.stream)) { closePanels(); begin(r) }
+        }
+        if (showEpisodes) PopMenu("EPISODES", at) {
+            val season = videos.getOrNull(here)?.season
+            for (v in videos.filter { it.season == season }) MenuRow("${v.episode}. ${v.title}", v.id == req.videoId) { closePanels(); if (v.id != req.videoId) onNext(requestFor(v)) }
+        }
+        if (showChapters) PopMenu("CHAPTERS", at) {
+            val current = chapters.lastOrNull { it.first <= (st?.positionMs ?: 0L) }
+            for (chapter in chapters) MenuRow(Clock.clock(chapter.first / 1000) + "  " + chapter.second, chapter == current) { closePanels(); controller?.seekTo(chapter.first) }
         }
         if (showInfo) PopMenu("INFO", Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 76.dp)) {
             val s = cur?.info
@@ -628,7 +696,7 @@ private fun Modifier.darkGlass(shape: Shape): Modifier = clip(shape).background(
 @Composable
 private fun Spinner() {
     val angle by rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)))
-    Box(Modifier.rotate(angle)) { Ring(0.25f, 28.dp, 2.dp, color = Color.White) }
+    Box(Modifier.rotate(angle)) { Ring(0.25f, 44.dp, 3.dp, color = Color.White) }
 }
 
 private fun gb(bytes: Long): String {

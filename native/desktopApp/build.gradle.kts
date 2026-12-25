@@ -31,7 +31,7 @@ compose.desktop {
             packageVersion = appVersion
             vendor = "Kinora"
             description = "Kinora"
-            modules("java.net.http", "jdk.unsupported", "java.sql", "jdk.httpserver")
+            modules("java.net.http", "jdk.unsupported", "java.sql", "jdk.httpserver", "jdk.crypto.ec")
             // libmpv-2.dll (LGPL build) goes in resources/windows-x64 and is shipped as a SEPARATE, replaceable file next to the app (see docs/LICENSES.md)
             appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
 

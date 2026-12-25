@@ -26,6 +26,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import app.kinora.core.Clock
+import app.kinora.core.Stream
 import coil3.compose.AsyncImage
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
@@ -66,6 +67,13 @@ fun Modifier.frost(shape: Shape, fill: Color = Color(0x14FFFFFF)): Modifier {
 fun artUrl(logo: String?, id: String): String? =
     logo?.takeIf { it.isNotBlank() } ?: if (id.startsWith("tt")) "https://images.metahub.space/logo/medium/" + id.substringBefore(':') + "/img" else null
 
+/** the source's own name and file, not the add-on's */
+fun sourceName(s: Stream): String {
+    val own = s.name?.replace('\n', ' ')?.replace(s.addonName, "", ignoreCase = true)?.trim().orEmpty()
+    val file = (s.title ?: s.description)?.substringBefore('\n')?.trim().orEmpty()
+    return listOf(own, file).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { s.addonName }
+}
+
 fun qName(height: Int) = if (height >= 2160) "4K" else "${height}p"
 
 @Composable
@@ -83,7 +91,8 @@ fun TvControls(
     title: String, logo: String?, playing: Boolean, position: Long, duration: Long, buffered: Long, info: String,
     onBack: () -> Unit, onToggle: () -> Unit, onSeekBy: (Long) -> Unit, onSeek: (Long) -> Unit, onSources: () -> Unit, onTracks: () -> Unit,
     hasNext: Boolean, onNext: () -> Unit, speed: Float, onSpeed: () -> Unit,
-    episode: String, onAudio: () -> Unit, onQuality: () -> Unit, onInfo: () -> Unit, onLock: () -> Unit, onZoom: () -> Unit = {},
+    episode: String, onAudio: () -> Unit, onQuality: () -> Unit, onInfo: () -> Unit, onLock: () -> Unit, onZoom: () -> Unit = {}, loading: Boolean = false, onPip: (() -> Unit)? = null,
+    onEpisodes: (() -> Unit)? = null, chapters: List<Long> = emptyList(), onChapters: (() -> Unit)? = null,
 ) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(260.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000)))))
@@ -94,7 +103,7 @@ fun TvControls(
         if (duration > 0) Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(56.dp)) {
             Skip(Ic.REPLAY) { onSeekBy(-10_000) }
             Pressable(onClick = onToggle) {
-                Box(Modifier.size(84.dp).frost(CircleShape), contentAlignment = Alignment.Center) { Icon(if (playing) Ic.PAUSE else Ic.PLAY, Color.White, 38.dp) }
+                Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) { if (!loading) Icon(if (playing) Ic.PAUSE else Ic.PLAY, Color.White, 46.dp) }
             }
             Skip(Ic.SKIP) { onSeekBy(10_000) }
         }
@@ -109,13 +118,17 @@ fun TvControls(
                     CapIcon(Ic.SPEED, onSpeed)
                     CapIcon(Ic.AUDIO, onAudio)
                     CapIcon(Ic.CC, onTracks)
+                    CapIcon(Ic.LIST, onSources)
                     if (hasNext) CapIcon(Ic.NEXT, onNext)
                 }
             }
-            TvSeekBar(position, duration, buffered, onSeek)
+            TvSeekBar(position, duration, buffered, chapters, onSeek)
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Cap { CapIcon(Ic.INFO, onInfo) }
                 Cap { CapIcon(Ic.FULLSCREEN, onZoom) }
+                onPip?.let { Cap { CapIcon(Ic.PIP, it) } }
+                onEpisodes?.let { Cap { CapIcon(Ic.TV, it) } }
+                onChapters?.let { Cap { CapIcon(Ic.SKIP, it) } }
             }
         }
     }
@@ -133,7 +146,7 @@ private fun CapIcon(ic: Ic, onClick: () -> Unit) {
 @Composable
 private fun Skip(ic: Ic, onClick: () -> Unit) {
     Pressable(onClick = onClick) {
-        Box(Modifier.size(64.dp).frost(CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
             Icon(ic, Color.White, 36.dp)
             Txt("10", T.tiny(Color.White), Modifier.padding(top = 4.dp))
         }
@@ -142,7 +155,7 @@ private fun Skip(ic: Ic, onClick: () -> Unit) {
 
 /** thin bar, a tick as the playhead, elapsed time travelling under it */
 @Composable
-private fun TvSeekBar(position: Long, duration: Long, buffered: Long, onSeek: (Long) -> Unit) {
+private fun TvSeekBar(position: Long, duration: Long, buffered: Long, marks: List<Long>, onSeek: (Long) -> Unit) {
     var drag by remember { mutableStateOf<Float?>(null) }
     val frac = drag ?: if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val buf = if (duration > 0) (buffered.toFloat() / duration).coerceIn(0f, 1f) else 0f
@@ -165,6 +178,8 @@ private fun TvSeekBar(position: Long, duration: Long, buffered: Long, onSeek: (L
             drawRoundRect(Color(0x4DFFFFFF), Offset(0f, y), Size(size.width, h), r)
             drawRoundRect(Color(0x40FFFFFF), Offset(0f, y), Size(size.width * buf, h), r)
             drawRoundRect(Color(0xD9FFFFFF), Offset(0f, y), Size(size.width * frac, h), r)
+            // chapter breaks
+            if (duration > 0) for (m in marks) if (m > 0 && m < duration) drawRect(Color(0xB3000000), Offset(size.width * m / duration, y), Size(2.dp.toPx(), h))
             drawRect(Color.White, Offset(size.width * frac - 1.dp.toPx(), y - 3.dp.toPx()), Size(2.dp.toPx(), h + 6.dp.toPx()))
         }
         Box(Modifier.fillMaxWidth()) {
@@ -177,13 +192,19 @@ private fun TvSeekBar(position: Long, duration: Long, buffered: Long, onSeek: (L
 /** the one small menu every button opens, just above the buttons */
 @Composable
 fun PopMenu(title: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    // menus grow out of their buttons
+    val shown = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
+    androidx.compose.animation.AnimatedVisibility(
+        shown, modifier,
+        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.92f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.8f, 1f)),
+    ) {
     Column(
-        modifier.width(240.dp).heightIn(max = 280.dp).frost(RoundedCornerShape(18.dp), Color(0xB3000000))
+        Modifier.width(280.dp).heightIn(max = 300.dp).frost(RoundedCornerShape(18.dp), Color(0xB3000000))
             .pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).padding(8.dp),
     ) {
         Txt(title, T.tiny(Color(0xB3FFFFFF)), Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
         content()
-    }
+    } }
 }
 
 @Composable

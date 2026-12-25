@@ -105,19 +105,12 @@ jobs:
         shell: bash
         run: gradle -p native :desktopApp:createDistributable
 
-      - name: Portable zip
-        shell: bash
-        run: |
-          V=$(grep '^kinora.versionName=' native/gradle.properties | cut -d= -f2)
-          mkdir -p out
-          powershell -NoProfile -Command "Compress-Archive -Path native/desktopApp/build/compose/binaries/main/app/Kinora -DestinationPath out/Kinora-$V-windows-portable.zip"
-
-      - name: Installer (best effort, needs WiX on the runner)
-        continue-on-error: true
+      - name: Windows installer
         shell: bash
         run: |
           gradle -p native :desktopApp:packageMsi
           V=$(grep '^kinora.versionName=' native/gradle.properties | cut -d= -f2)
+          mkdir -p out
           cp native/desktopApp/build/compose/binaries/main/msi/*.msi "out/Kinora-$V-windows-setup.msi"
 
       - uses: actions/upload-artifact@v4

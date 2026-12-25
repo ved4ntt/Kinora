@@ -6,6 +6,10 @@ import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+actual fun clearInstallers(svc: PlatformServices) {
+    File(System.getProperty("java.io.tmpdir")).listFiles()?.filter { it.name.startsWith("Kinora-") && it.name.endsWith(".msi") }?.forEach { it.delete() }
+}
+
 actual suspend fun fetchText(url: String): String = withContext(Dispatchers.IO) { URL(url).readText() }
 
 actual suspend fun downloadAndInstall(svc: PlatformServices, url: String, name: String, onProgress: (Float) -> Unit) {
@@ -14,6 +18,7 @@ actual suspend fun downloadAndInstall(svc: PlatformServices, url: String, name: 
         val connection = URL(url).openConnection()
         val total = connection.contentLengthLong
         var done = 0L
+        if (total > 0 && file.length() == total) return@withContext // already downloaded
         connection.getInputStream().use { input ->
             file.outputStream().use { out ->
                 val buffer = ByteArray(64 * 1024)

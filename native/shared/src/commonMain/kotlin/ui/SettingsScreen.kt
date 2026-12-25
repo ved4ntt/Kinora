@@ -147,6 +147,22 @@ fun SettingsScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, 
             }
         }
         item {
+            Group("PLAYER") {
+                listOf(
+                    Triple("Hold to play at (x)", "holdSpeed", listOf("2", "1.5", "3")),
+                    Triple("Double-tap jumps (seconds)", "tapSeek", listOf("10", "15", "30")),
+                    Triple("Swipe gestures", "gestures", listOf("on", "off")),
+                    Triple("Pause screen", "pauseScreen", listOf("on", "off")),
+                    Triple("Play the next episode automatically", "autoNext", listOf("on", "off")),
+                ).forEach { (title, key, values) ->
+                    var value by remember { mutableStateOf(svc.store.get(key) ?: values.first()) }
+                    SettingRow(title, "") {
+                        Pressable(onClick = { value = values[(values.indexOf(value) + 1) % values.size]; svc.store.put(key, value) }) { Txt(value, T.body(K.accent)) }
+                    }
+                }
+            }
+        }
+        item {
             Group("UPDATES") {
                 var autoUp by remember { mutableStateOf(svc.store.get("autoUpdate") != "off") }
                 SettingRow("Check for updates", Updates.status.ifEmpty { "Version ${svc.appVersion}" }) {
@@ -154,7 +170,7 @@ fun SettingsScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, 
                 }
                 Updates.release?.let { r ->
                     SettingRow("Kinora ${r.version}", r.notes.take(500)) {
-                        Pressable(onClick = { Updates.start(svc) }) { Txt(if (Updates.busy) "Working..." else "Update", T.body(K.accent)) }
+                        Pressable(onClick = { Updates.start(svc) }) { Txt(if (Updates.busy) "Working..." else if (Updates.downloaded) "Install" else "Update", T.body(K.accent)) }
                     }
                 }
                 SettingRow("Check when Kinora starts", "Shows what is new and offers the download") {

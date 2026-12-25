@@ -52,6 +52,8 @@ interface PlayerEngine {
     val canDelay: Boolean get() = false
     /** bitrate, dropped frames and buffer, when the engine can tell */
     fun stats(): String? = null
+    /** chapter start (ms) and name, when the file carries them */
+    fun chapters(): List<Pair<Long, String>> = emptyList()
     fun selectAudio(id: String)
 
     /** true when the engine itself blurs the picture behind the glass panels (x, y, width, height, corner radius as fractions of the window) */

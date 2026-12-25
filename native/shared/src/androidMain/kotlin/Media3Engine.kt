@@ -169,10 +169,16 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
     override fun seekTo(positionMs: Long) { main.post { player?.seekTo(positionMs) } }
     override fun setSpeed(speed: Float) { main.post { player?.setPlaybackSpeed(speed) } }
     private var subScale by mutableStateOf(1f)
+    private var subYellow by mutableStateOf(false)
+    private var subBox by mutableStateOf(false)
+    private var subPos by mutableStateOf(100f)
     override fun tune(name: String, value: Float) {
         main.post {
             if (name == "volume") { player?.volume = value / 100f }
             if (name == "sub-scale") { subScale = value }
+            if (name == "sub-yellow") { subYellow = value > 0 }
+            if (name == "sub-box") { subBox = value > 0 }
+            if (name == "sub-pos") { subPos = value }
         }
     }
     override fun stats(): String? = player?.let {
@@ -217,7 +223,9 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 }
             },
-            update = { it.player = p; it.resizeMode = if (zoomed) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT; it.subtitleView?.setFractionalTextSize(0.0533f * subScale) },
+            update = { it.player = p; it.resizeMode = if (zoomed) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT; it.subtitleView?.setFractionalTextSize(0.0533f * subScale)
+                it.subtitleView?.setStyle(androidx.media3.ui.CaptionStyleCompat(if (subYellow) android.graphics.Color.YELLOW else android.graphics.Color.WHITE, if (subBox) 0xB0000000.toInt() else 0, 0, androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null))
+                it.subtitleView?.setBottomPaddingFraction((108f - subPos) / 100f) },
         ) }
     }
 }

@@ -9,18 +9,21 @@ import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+actual fun clearInstallers(svc: PlatformServices) { File((svc as AndroidServices).ctx.cacheDir, "updates").deleteRecursively() }
+
 actual suspend fun fetchText(url: String): String = withContext(Dispatchers.IO) { URL(url).readText() }
 
 actual suspend fun downloadAndInstall(svc: PlatformServices, url: String, name: String, onProgress: (Float) -> Unit) {
     val ctx = (svc as AndroidServices).ctx
     val dir = File(ctx.cacheDir, "updates")
-    dir.deleteRecursively()
+    dir.listFiles()?.filter { it.name != name }?.forEach { it.delete() } // keep a finished download so it is not fetched twice
     dir.mkdirs()
     val file = File(dir, name)
     withContext(Dispatchers.IO) {
         val connection = URL(url).openConnection()
         val total = connection.contentLengthLong
         var done = 0L
+        if (total > 0 && file.length() == total) return@withContext // already downloaded
         connection.getInputStream().use { input ->
             file.outputStream().use { out ->
                 val buffer = ByteArray(64 * 1024)

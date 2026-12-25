@@ -224,7 +224,24 @@ class MpvEngine : PlayerEngine {
     override fun pause() = set("pause", "yes")
     override fun seekTo(positionMs: Long) { val l = lib; val c = ctx; if (l != null && c != null) l.mpv_command(c, arrayOf("seek", (positionMs / 1000.0).toString(), "absolute")) }
     override fun setSpeed(speed: Float) = set("speed", speed.toString())
-    override fun tune(name: String, value: Float) = set(name, value.toString()) // the names are mpv's own
+    override fun tune(name: String, value: Float) { // other names are mpv's own
+        when (name) {
+            "sub-yellow" -> set("sub-color", if (value > 0) "#FFFF00" else "#FFFFFF")
+            "sub-box" -> { set("sub-border-style", if (value > 0) "background-box" else "outline-and-shadow"); set("sub-back-color", if (value > 0) "#B0000000" else "#00000000") }
+            "sub-pos" -> set("sub-pos", value.toInt().toString())
+            else -> set(name, value.toString())
+        }
+    }
+    override fun chapters(): List<Pair<Long, String>> {
+        val l = lib ?: return emptyList()
+        val c = ctx ?: return emptyList()
+        if (stopped) return emptyList()
+        val count = str(l, c, "chapter-list/count")?.toIntOrNull() ?: 0
+        return (0 until count).map { i ->
+            val at = ((str(l, c, "chapter-list/$i/time")?.toDoubleOrNull() ?: 0.0) * 1000).toLong()
+            at to (str(l, c, "chapter-list/$i/title") ?: "Chapter ${i + 1}")
+        }
+    }
     override val canDelay = true
     override fun stats(): String? {
         val l = lib ?: return null

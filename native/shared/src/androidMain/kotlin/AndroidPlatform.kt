@@ -39,10 +39,14 @@ class AndroidServices(internal val ctx: Context) : PlatformServices {
         window.attributes = window.attributes.apply { screenBrightness = level }
     }
 
+    override fun enterPip() {
+        (ctx as? android.app.Activity)?.enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().build())
+    }
+
     override fun setPlayerLandscape(on: Boolean) {
         val activity = ctx as? android.app.Activity ?: return
         activity.requestedOrientation =
-            if (on) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            if (on) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         // the player owns the whole screen: status and navigation bars stay away until swiped for
         val bars = androidx.core.view.WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

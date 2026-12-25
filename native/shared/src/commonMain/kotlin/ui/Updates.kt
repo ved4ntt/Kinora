@@ -29,6 +29,8 @@ import kotlinx.coroutines.launch
 
 expect suspend fun fetchText(url: String): String
 expect suspend fun downloadAndInstall(svc: PlatformServices, url: String, name: String, onProgress: (Float) -> Unit)
+/** deletes downloaded installers */
+expect fun clearInstallers(svc: PlatformServices)
 
 data class Release(val version: String, val notes: String, val url: String)
 
@@ -55,7 +57,7 @@ fun UpdatePopup(svc: PlatformServices) {
                 Box(Modifier.fillMaxWidth(Updates.progress).height(6.dp).background(K.accent))
             }
             if (Updates.status.isNotEmpty()) Txt(Updates.status, T.small())
-            PrimaryButton(if (Updates.busy) "Downloading..." else "Download and install") { Updates.start(svc) }
+            PrimaryButton(if (Updates.busy) "Downloading..." else if (Updates.downloaded) "Install" else "Download and install") { Updates.start(svc) }
             Pressable(onClick = { Updates.dismiss() }) { Txt(if (Updates.busy) "Hide" else "Later", T.body(K.muted)) }
         }
     }
@@ -73,6 +75,8 @@ object Updates {
         private set
     var dismissed by mutableStateOf(false)
         private set
+    var downloaded by mutableStateOf(false)
+        private set
 
     fun dismiss() { dismissed = true }
 
@@ -80,6 +84,7 @@ object Updates {
         status = "Checking..."
         release = null
         dismissed = false
+        downloaded = false
         try {
             val text = fetchText("https://api.github.com/repos/ved4ntt/Kinora/releases/latest")
             val o = Json.parse(text).asObj()
@@ -104,13 +109,18 @@ object Updates {
         busy = true
         try {
             downloadAndInstall(svc, r.url, "Kinora-${r.version}." + r.url.substringAfterLast('.')) { progress = it.coerceIn(0f, 1f); status = "Downloading ${(it * 100).toInt()}%" }
-            status = "Follow the installer to finish"
-        } catch (e: Exception) { status = "Download failed. Try again." }
+            downloaded = true
+            svc.store.put("downloadedVersion", r.version)
+            status = "Downloaded. If the installer closed, tap Install."
+        } catch (e: Exception) { status = "Download failed: ${e.message?.take(140) ?: e::class.simpleName}" }
         busy = false
     }
 
     /** at start-up: look for a new version; the pop-up then offers it */
     suspend fun auto(svc: PlatformServices) {
+        // once the downloaded version (or a newer one) is installed, its installer is deleted
+        val old = svc.store.get("downloadedVersion")
+        if (!old.isNullOrEmpty() && !isNewer(old, svc.appVersion)) { clearInstallers(svc); svc.store.put("downloadedVersion", "") }
         if (svc.store.get("autoUpdate") != "off") check(svc)
     }
 
