@@ -168,6 +168,16 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
     override fun pause() { main.post { player?.pause() } }
     override fun seekTo(positionMs: Long) { main.post { player?.seekTo(positionMs) } }
     override fun setSpeed(speed: Float) { main.post { player?.setPlaybackSpeed(speed) } }
+    private var subScale by mutableStateOf(1f)
+    override fun tune(name: String, value: Float) {
+        main.post {
+            if (name == "volume") { player?.volume = value / 100f }
+            if (name == "sub-scale") { subScale = value }
+        }
+    }
+    override fun stats(): String? = player?.let {
+        "Bitrate ${(it.videoFormat?.bitrate ?: 0).coerceAtLeast(0) / 1000} kb/s, dropped frames ${it.videoDecoderCounters?.droppedBufferCount ?: 0}, buffer ${it.totalBufferedDuration / 1000} s"
+    }
 
     private fun override(id: String, type: Int) {
         val p = player ?: return
@@ -207,7 +217,7 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 }
             },
-            update = { it.player = p; it.resizeMode = if (zoomed) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT },
+            update = { it.player = p; it.resizeMode = if (zoomed) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT; it.subtitleView?.setFractionalTextSize(0.0533f * subScale) },
         ) }
     }
 }

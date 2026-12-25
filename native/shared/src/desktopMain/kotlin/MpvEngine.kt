@@ -71,7 +71,7 @@ private fun glassShader(): String = buildString {
     append("bool inbox(vec2 p, vec4 b, float r) { if (b.z <= 0.0) return false; vec2 s = HOOKED_size; vec2 q = abs((p - b.xy - b.zw * 0.5) * s) - b.zw * s * 0.5 + r * s.y; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r * s.y <= 0.0; }\n")
     append("vec4 hook() {\n vec2 p = HOOKED_pos; bool g = false;\n")
     for (i in 0 until SLOTS) append(" g = g || inbox(p, vec4(g${i}x, g${i}y, g${i}w, g${i}h), g${i}r);\n")
-    append(" if (!g) return HOOKED_tex(p);\n vec4 c = vec4(0.0); float rad = HOOKED_size.y * 0.028;\n")
+    append(" if (!g) return HOOKED_tex(p);\n vec4 c = vec4(0.0); float rad = HOOKED_size.y * 0.022;\n")
     append(" for (int i = 0; i < 80; i++) { float f = sqrt((float(i) + 0.5) / 80.0); float a = float(i) * 2.39996; c += HOOKED_tex(p + HOOKED_pt * rad * f * vec2(cos(a), sin(a))); }\n return c / 80.0;\n}\n")
 }
 
@@ -224,6 +224,16 @@ class MpvEngine : PlayerEngine {
     override fun pause() = set("pause", "yes")
     override fun seekTo(positionMs: Long) { val l = lib; val c = ctx; if (l != null && c != null) l.mpv_command(c, arrayOf("seek", (positionMs / 1000.0).toString(), "absolute")) }
     override fun setSpeed(speed: Float) = set("speed", speed.toString())
+    override fun tune(name: String, value: Float) = set(name, value.toString()) // the names are mpv's own
+    override val canDelay = true
+    override fun stats(): String? {
+        val l = lib ?: return null
+        val c = ctx ?: return null
+        if (stopped) return null
+        val kbps = (str(l, c, "video-bitrate")?.toDoubleOrNull() ?: 0.0).toLong() / 1000
+        val buffer = str(l, c, "demuxer-cache-duration")?.toDoubleOrNull()?.toInt() ?: 0
+        return "Bitrate $kbps kb/s, dropped frames ${str(l, c, "frame-drop-count") ?: "0"}, buffer $buffer s"
+    }
     override fun selectAudio(id: String) = set("aid", id.drop(1))
     override fun selectSubtitle(id: String?) = set("sid", id?.drop(1) ?: "no")
     override fun release() { stopped = true; val l = lib; val c = ctx; if (l != null && c != null) l.mpv_command(c, arrayOf("quit")) }

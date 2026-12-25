@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -153,7 +154,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     // real blur needs Android's Media3 on a TextureView; HDR keeps the normal surface so it stays HDR
     val glass = remember { dev.chrisbanes.haze.HazeState() }
     val playingHdr = queue.getOrNull(ui?.sourceIndex ?: 0)?.info?.hdr
-    val canBlur = engine?.engine == app.kinora.core.Engine.MEDIA3 && (playingHdr == null || playingHdr == Hdr.NONE)
+    val canBlur = engine != null && !engine.blursGlass // every Android engine, HDR included
     androidx.compose.runtime.SideEffect { VideoGlass.haze = if (canBlur) glass else null; VideoGlass.external = engine?.blursGlass == true }
     DisposableEffect(Unit) { onDispose { VideoGlass.haze = null; VideoGlass.external = false } }
     LaunchedEffect(engine) { snapshotFlow { VideoGlass.rects.values.toList() }.collect { engine?.setGlass(it) } }
@@ -167,6 +168,15 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     val sheetOpen = false // sources are always chosen automatically
     val panelOpen = sheetOpen || showTracks || showQuality || showInfo || showSources || showSpeed
     fun closePanels() { showSources = false; showTracks = false; showQuality = false; showInfo = false; showSpeed = false }
+    var volume by remember { mutableStateOf(100f) }
+    var bright by remember { mutableStateOf(0.6f) }
+    var subScale by remember { mutableStateOf(1f) }
+    var subDelay by remember { mutableStateOf(0f) }
+    var audioDelay by remember { mutableStateOf(0f) }
+    var hud by remember { mutableStateOf("") }
+    LaunchedEffect(hud) { if (hud.isNotEmpty()) { delay(1_200); hud = "" } }
+    DisposableEffect(Unit) { onDispose { svc.setBrightness(-1f) } }
+    fun setVol(v: Float) { volume = v.coerceIn(0f, 100f); controller?.engine?.value?.tune("volume", volume); hud = "Volume ${volume.toInt()}%" }
     fun stepSpeed(by: Int) {
         speed = speeds[(speeds.indexOf(speed) + by).mod(speeds.size)]
         engine?.setSpeed(speed)
@@ -203,6 +213,10 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                     Key.Spacebar, Key.K -> { ctl?.togglePlay(); true }
                     Key.DirectionLeft, Key.J -> { ctl?.seekBy(-10_000); true }
                     Key.DirectionRight, Key.L -> { ctl?.seekBy(10_000); true }
+                    Key.DirectionUp -> { setVol(volume + 5f); true }
+                    Key.DirectionDown -> { setVol(volume - 5f); true }
+                    Key.M -> { setVol(if (volume > 0f) 0f else 100f); true }
+                    Key.F -> { WindowControl.toggle(); true }
                     Key.Escape -> { if (showSources || showTracks || showQuality || showInfo || showSpeed) closePanels() else onBack(); true }
                     Key.N -> { req.next?.let(onNext); true }
                     Key.C -> { val open = !showTracks; closePanels(); audioPanel = false; showTracks = open; true }
@@ -219,6 +233,24 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                         val e = awaitPointerEvent(PointerEventPass.Initial)
                         mouse = e.changes.firstOrNull()?.type == PointerType.Mouse
                         if (e.type == PointerEventType.Move) activity++
+                    }
+                }
+            }
+            // swipe: sideways seeks, up and down changes brightness (left half) or volume (right half); edges are ignored
+            .pointerInput(Unit) {
+                var from = androidx.compose.ui.geometry.Offset.Zero
+                var moved = androidx.compose.ui.geometry.Offset.Zero
+                var active = false
+                detectDragGestures(
+                    onDragStart = { from = it; moved = androidx.compose.ui.geometry.Offset.Zero; active = !locked && !mouse && it.x > 60f && it.x < size.width - 60f && it.y > 60f && it.y < size.height - 60f },
+                    onDragEnd = { if (active && kotlin.math.abs(moved.x) > kotlin.math.abs(moved.y)) ctl?.seekBy((moved.x / size.width * 180_000).toLong()) },
+                ) { change, step ->
+                    if (active) {
+                        change.consume()
+                        moved += step
+                        if (kotlin.math.abs(moved.x) > kotlin.math.abs(moved.y)) hud = (if (moved.x > 0) "+" else "-") + "${kotlin.math.abs(moved.x / size.width * 180).toInt()} s"
+                        else if (from.x > size.width / 2) setVol(volume - step.y / size.height * 130f)
+                        else { bright = (bright - step.y / size.height).coerceIn(0.02f, 1f); svc.setBrightness(bright); hud = "Brightness ${(bright * 100).toInt()}%" }
                     }
                 }
             }
@@ -252,6 +284,8 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             art,
         )
         } }
+
+        if (hud.isNotEmpty()) Txt(hud, T.body(Color.White), Modifier.align(Alignment.TopCenter).padding(top = 72.dp))
 
         // what is playing, said once and quietly
         var badge by remember { mutableStateOf(false) }
@@ -334,11 +368,21 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                 MenuRow(qName(q), q == h) { switchTo(q, lang?.takeIf { l -> playable.any { inCategory(it, q, l) } }) }
         }
         if (showTracks && audioPanel && st != null) PopMenu("AUDIO", at) {
+            if (engine?.canDelay == true) {
+                MenuRow("Audio later  +0.1 s", false) { audioDelay += 0.1f; engine?.tune("audio-delay", audioDelay); hud = "Audio delay ${(audioDelay * 1000).toInt()} ms" }
+                MenuRow("Audio earlier  -0.1 s", false) { audioDelay -= 0.1f; engine?.tune("audio-delay", audioDelay); hud = "Audio delay ${(audioDelay * 1000).toInt()} ms" }
+            }
             for (t in st.audioTracks) MenuRow(t.label, t.selected) { engine?.selectAudio(t.id); closePanels() }
             for (l in playable.flatMap { it.info.languages }.distinct().sorted())
                 MenuRow(l.uppercase() + " sources", l == lang) { switchTo(h?.takeIf { q -> playable.any { inCategory(it, q, l) } }, l) }
         }
         if (showTracks && !audioPanel && st != null) PopMenu("SUBTITLES", at) {
+            MenuRow("Bigger text", false) { subScale = (subScale + 0.2f).coerceAtMost(2f); engine?.tune("sub-scale", subScale) }
+            MenuRow("Smaller text", false) { subScale = (subScale - 0.2f).coerceAtLeast(0.6f); engine?.tune("sub-scale", subScale) }
+            if (engine?.canDelay == true) {
+                MenuRow("Show later  +0.5 s", false) { subDelay += 0.5f; engine?.tune("sub-delay", subDelay); hud = "Subtitle delay $subDelay s" }
+                MenuRow("Show earlier  -0.5 s", false) { subDelay -= 0.5f; engine?.tune("sub-delay", subDelay); hud = "Subtitle delay $subDelay s" }
+            }
             MenuRow("Off", st.subtitleTracks.none { it.selected }) { engine?.selectSubtitle(null); closePanels() }
             for (t in st.subtitleTracks) MenuRow(t.label, t.selected) { engine?.selectSubtitle(t.id); closePanels() }
         }
@@ -358,7 +402,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                 st?.videoInfo?.let { "Video: $it" }, s?.hdr?.takeIf { it != Hdr.NONE }?.let { "HDR: " + it.name.replace('_', ' ') },
                 s?.audio?.joinToString(", ") { it.name }?.ifEmpty { null }?.let { "Audio: $it" }, st?.audioTracks?.firstOrNull { it.selected }?.let { "Track: " + it.label },
                 st?.subtitleTracks?.firstOrNull { it.selected }?.let { "Subtitles: " + it.label },
-                s?.sizeBytes?.let { "Size: " + gb(it) }, s?.source?.ifEmpty { null }, s?.stream?.addonName?.let { "From: $it" },
+                s?.sizeBytes?.let { "Size: " + gb(it) }, s?.source?.ifEmpty { null }, s?.stream?.addonName?.let { "From: $it" }, engine?.stats(),
             )) Txt(line, T.small(Color.White), Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
         }
         /* old side panels, kept until the new menus are confirmed

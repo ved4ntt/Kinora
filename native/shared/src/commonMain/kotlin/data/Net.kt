@@ -52,6 +52,8 @@ interface PlatformServices {
 
     /** the player screen asks for landscape (Android); other platforms ignore it */
     fun setPlayerLandscape(on: Boolean) {}
+    /** screen brightness for the player, 0..1; below 0 goes back to the system's own */
+    fun setBrightness(level: Float) {}
 
     /** where the browser sends the user back after "Continue with Google" */
     val oauthRedirect: String get() = KinoraConfig.OAUTH_REDIRECT

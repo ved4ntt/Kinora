@@ -34,6 +34,11 @@ class AndroidServices(internal val ctx: Context) : PlatformServices {
 
     override fun nowMs() = System.currentTimeMillis()
 
+    override fun setBrightness(level: Float) {
+        val window = (ctx as? android.app.Activity)?.window ?: return
+        window.attributes = window.attributes.apply { screenBrightness = level }
+    }
+
     override fun setPlayerLandscape(on: Boolean) {
         val activity = ctx as? android.app.Activity ?: return
         activity.requestedOrientation =

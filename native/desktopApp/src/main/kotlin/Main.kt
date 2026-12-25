@@ -63,6 +63,7 @@ fun main() {
 
     application {
         val state = rememberWindowState(placement = WindowPlacement.Maximized)
+        app.kinora.ui.WindowControl.toggle = { state.placement = if (state.placement == WindowPlacement.Fullscreen) WindowPlacement.Maximized else WindowPlacement.Fullscreen }
         var confirmQuit by remember { mutableStateOf(false) }
         var bounds by remember { mutableStateOf<Rectangle?>(null) }
 

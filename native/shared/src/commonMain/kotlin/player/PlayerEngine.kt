@@ -47,6 +47,11 @@ interface PlayerEngine {
     fun pause()
     fun seekTo(positionMs: Long)
     fun setSpeed(speed: Float)
+    /** "volume" 0..100, "sub-scale" 1 = normal, "sub-delay" and "audio-delay" in seconds; engines ignore what they cannot do */
+    fun tune(name: String, value: Float) {}
+    val canDelay: Boolean get() = false
+    /** bitrate, dropped frames and buffer, when the engine can tell */
+    fun stats(): String? = null
     fun selectAudio(id: String)
 
     /** true when the engine itself blurs the picture behind the glass panels (x, y, width, height, corner radius as fractions of the window) */

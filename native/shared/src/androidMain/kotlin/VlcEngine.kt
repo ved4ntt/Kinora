@@ -1,6 +1,8 @@
 package app.kinora.player
 
 import android.content.Context
+import app.kinora.ui.VideoGlass
+import dev.chrisbanes.haze.hazeSource
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -88,6 +90,15 @@ class VlcEngine(private val ctx: Context) : PlayerEngine {
     override fun pause() { main.post { player?.pause() } }
     override fun seekTo(positionMs: Long) { main.post { player?.time = positionMs } }
     override fun setSpeed(speed: Float) { main.post { player?.rate = speed } }
+    override val canDelay = true
+    override fun tune(name: String, value: Float) {
+        main.post {
+            val p = player ?: return@post
+            if (name == "volume") p.setVolume(value.toInt())
+            if (name == "sub-delay") p.setSpuDelay((value * 1_000_000).toLong())
+            if (name == "audio-delay") p.setAudioDelay((value * 1_000_000).toLong())
+        }
+    }
     override fun selectAudio(id: String) { main.post { id.drop(1).toIntOrNull()?.let { player?.audioTrack = it } } }
     override fun selectSubtitle(id: String?) { main.post { player?.spuTrack = id?.drop(1)?.toIntOrNull() ?: -1 } }
 
@@ -104,10 +115,12 @@ class VlcEngine(private val ctx: Context) : PlayerEngine {
     @Composable
     override fun Surface(modifier: Modifier) {
         val p = player
+        val haze = VideoGlass.haze
         AndroidView(
-            modifier = modifier,
+            modifier = if (haze != null) modifier.hazeSource(haze) else modifier,
             factory = { c -> VLCVideoLayout(c) },
-            update = { layout -> if (p != null && !p.vlcVout.areViewsAttached()) p.attachViews(layout, null, true, false) },
+            // the last "true" asks VLC for a TextureView, which the glass panels can blur
+            update = { layout -> if (p != null && !p.vlcVout.areViewsAttached()) p.attachViews(layout, null, true, true) },
         )
     }
 }

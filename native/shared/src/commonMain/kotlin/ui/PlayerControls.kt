@@ -35,6 +35,9 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 
 /** set by the player while the video can be blurred */
+/** the desktop app plugs its full-screen switch in here */
+object WindowControl { var toggle: () -> Unit = {} }
+
 object VideoGlass {
     var haze by mutableStateOf<HazeState?>(null)
     /** the engine blurs the picture itself (Windows): it needs to know where the panels are */
@@ -55,7 +58,7 @@ fun Modifier.frost(shape: Shape, fill: Color = Color(0x14FFFFFF)): Modifier {
         if (s.width > 0 && s.height > 0) VideoGlass.rects[id] = listOf(r.left / s.width, r.top / s.height, r.width / s.width, r.height / s.height, (if (shape == CircleShape) minOf(r.width, r.height) / 2 else round) / s.height)
     }.clip(shape)
     val flat = if (VideoGlass.external && fill.alpha > 0.5f) Color(0x1F000000) else fill
-    return (if (haze != null) base.hazeEffect(haze) { blurRadius = 26.dp; tints = emptyList(); noiseFactor = 0f } else base.background(flat))
+    return (if (haze != null) base.hazeEffect(haze) { blurRadius = 22.dp; tints = emptyList(); noiseFactor = 0f } else base.background(flat))
         .border(1.dp, Color(0x2EFFFFFF), shape)
 }
 
