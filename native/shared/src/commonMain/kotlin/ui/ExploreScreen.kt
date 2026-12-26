@@ -83,16 +83,16 @@ fun ExploreScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -
         when {
             ref == null -> Empty("No catalogs available yet")
             items.isEmpty() && loading -> LazyVerticalGrid(
-                GridCells.Adaptive(cell * 1.35f), contentPadding = PaddingValues(start = pad, end = pad, top = 18.dp, bottom = 150.dp),
+                GridCells.Adaptive(cell), contentPadding = PaddingValues(start = pad, end = pad, top = 18.dp, bottom = 150.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) { items(18) { Skeleton(Modifier.height(cell * 0.76f)) } }
+            ) { items(18) { Skeleton(Modifier.height(cell * 1.5f)) } }
             items.isEmpty() -> Empty("Nothing here")
             else -> LazyVerticalGrid(
-                GridCells.Adaptive(cell * 1.35f), state = grid, contentPadding = PaddingValues(start = pad, end = pad, top = 18.dp, bottom = 150.dp),
+                GridCells.Adaptive(cell), state = grid, contentPadding = PaddingValues(start = pad, end = pad, top = 18.dp, bottom = 150.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(items, key = { it.key }) { PosterCard(it, cell) { onOpen(it) } }
-                if (loading) items(6) { Skeleton(Modifier.height(cell * 0.76f)) }
+                items(items, key = { it.key }) { PosterCard(it, cell, portrait = true) { onOpen(it) } }
+                if (loading) items(6) { Skeleton(Modifier.height(cell * 1.5f)) }
             }
         }
     }

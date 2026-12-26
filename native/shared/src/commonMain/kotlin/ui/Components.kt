@@ -146,16 +146,16 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 
 /** poster with a rating chip; on Windows the pointer reveals year and genre */
 @Composable
-fun PosterCard(m: MetaPreview, width: Dp, onClick: () -> Unit) {
+fun PosterCard(m: MetaPreview, width: Dp, portrait: Boolean = false, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
     val pressed by src.collectIsPressedAsState()
     val s by animateFloatAsState(if (pressed) 0.96f else if (hovered) 1.08f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
     val veil by animateFloatAsState(if (hovered) 1f else 0f)
-    val width = width * 1.7f // landscape cards
+    val width = if (portrait) width else width * 1.7f // landscape cards unless a poster is asked for
     Column(Modifier.width(width).graphicsLayer { scaleX = s; scaleY = s }.hoverable(src).clickable(interactionSource = src, indication = null, onClick = onClick)) {
-        Box(Modifier.width(width).aspectRatio(16f / 9f).clip(RoundedCornerShape(K.RADIUS_CARD.dp))) {
-            Img(m.background ?: m.poster, Modifier.fillMaxSize())
+        Box(Modifier.width(width).aspectRatio(if (portrait) 2f / 3f else 16f / 9f).clip(RoundedCornerShape(K.RADIUS_CARD.dp))) {
+            Img(if (portrait) m.poster ?: m.background else m.background ?: m.poster, Modifier.fillMaxSize())
             if (veil > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil }.background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xE6000000)))) {
                 Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
                     Txt(listOfNotNull(m.year ?: m.releaseInfo, m.genres.firstOrNull()).joinToString("  ·  "), T.tiny(K.text), maxLines = 1)

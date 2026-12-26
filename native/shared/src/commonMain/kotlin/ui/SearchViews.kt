@@ -63,7 +63,7 @@ fun SearchResultsGrid(state: SearchState, query: String, wide: Boolean, onOpen: 
             GridCells.Adaptive(cell), contentPadding = PaddingValues(start = pad, end = pad, top = 18.dp, bottom = 150.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(state.items, key = { it.key }) { PosterCard(it, cell) { onOpen(it) } }
+            items(state.items, key = { it.key }) { PosterCard(it, cell, portrait = true) { onOpen(it) } }
             if (state.loading) item(span = { GridItemSpan(maxLineSpan) }) { Txt("Searching more sources ...", T.small(), Modifier.padding(vertical = 10.dp)) }
         }
     }

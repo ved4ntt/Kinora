@@ -1,6 +1,8 @@
 ## Kinora, Phase 5
 
 **Latest fixes**
+- Streaming row on Home: tap a service to see its own movies and series
+- Portrait posters on Explore, Search and the streaming pages
 - A source that shows nothing in 20 seconds is skipped
 - Android: HDR videos use the normal video surface again (no glass blur on them), which should fix slow or failed starts
 - Windows: fixes for headers and disguised HLS streams that stopped some videos

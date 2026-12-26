@@ -10,6 +10,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,6 +74,19 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
     val pad = if (wide) 32.dp else 16.dp
     val posterW = if (wide) 158.dp else 122.dp
 
+    // catalogs that belong to a streaming service sit behind its tile instead of filling Home
+    val services = remember(rows) { rows.filter { platformOf(it) != null }.groupBy { platformOf(it).orEmpty() } }
+    var service by remember { mutableStateOf<String?>(null) }
+    PlatformBackHandler(enabled = service != null) { service = null }
+    val open = service
+    if (open != null) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 28.dp, bottom = 150.dp)) {
+            item { SectionTitle("\u2039  $open", Modifier.padding(start = pad, bottom = 14.dp).clickable { service = null }) }
+            items(services[open].orEmpty(), key = { it.addon.url + "|" + it.catalog.type + "|" + it.catalog.id }) { ref -> CatalogRow(repo, ref, pad, posterW, onOpen, portrait = true) }
+        }
+        return
+    }
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 150.dp)) {
         item(key = "spotlight") { Spotlight(repo, rows, wide, onOpen) }
         if (cont.isNotEmpty()) item(key = "continue") {
@@ -87,13 +101,26 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
                 CardRow(saved, pad) { PosterCard(it, posterW) { onOpen(it) } }
             }
         }
-        items(rows, key = { it.addon.url + "|" + it.catalog.type + "|" + it.catalog.id }) { ref -> CatalogRow(repo, ref, pad, posterW, onOpen) }
+        if (services.isNotEmpty()) item(key = "services") {
+            Column(Modifier.padding(bottom = 26.dp)) {
+                SectionTitle("Streaming", Modifier.padding(start = pad))
+                LazyRow(contentPadding = PaddingValues(horizontal = pad, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(services.keys.toList()) { name ->
+                        Box(
+                            Modifier.width(if (wide) 190.dp else 140.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(K.RADIUS_CARD.dp)).background(K.surfaceHi).clickable { service = name },
+                            contentAlignment = Alignment.Center,
+                        ) { Txt(name, T.title(), maxLines = 1) }
+                    }
+                }
+            }
+        }
+        items(rows.filter { platformOf(it) == null }, key = { it.addon.url + "|" + it.catalog.type + "|" + it.catalog.id }) { ref -> CatalogRow(repo, ref, pad, posterW, onOpen) }
         if (rows.isEmpty()) item { Empty("Loading your sources ...", Modifier.height(240.dp)) }
     }
 }
 
 @Composable
-private fun CatalogRow(repo: KinoraRepository, ref: CatalogRef, pad: Dp, posterW: Dp, onOpen: (MetaPreview) -> Unit) {
+private fun CatalogRow(repo: KinoraRepository, ref: CatalogRef, pad: Dp, posterW: Dp, onOpen: (MetaPreview) -> Unit, portrait: Boolean = false) {
     // what the row showed last time appears at once, then it is refreshed
     val items by produceState<List<MetaPreview>?>(repo.cachedCatalog(ref), ref.addon.url, ref.catalog.id, ref.catalog.type) { value = repo.catalog(ref).ifEmpty { value } }
     val list = items
@@ -105,9 +132,22 @@ private fun CatalogRow(repo: KinoraRepository, ref: CatalogRef, pad: Dp, posterW
                 repeat(6) { Skeleton(Modifier.width(posterW * 1.7f).aspectRatio(16f / 9f)) }
             }
         } else {
-            CardRow(list, pad) { PosterCard(it, posterW) { onOpen(it) } }
+            CardRow(list, pad) { PosterCard(it, posterW, portrait) { onOpen(it) } }
         }
     }
+}
+
+/** which streaming service a catalog belongs to, read from its id and name */
+private val SERVICES = listOf(
+    "Netflix" to "netflix|\\bnfx\\b|\\bnfk\\b", "Prime Video" to "prime|amazon|\\bamp\\b", "Disney+" to "disney|\\bdnp\\b",
+    "JioHotstar" to "hotstar|\\bjhs\\b", "Apple TV+" to "apple|\\batp\\b", "HBO Max" to "hbo|\\bhbm\\b", "Hulu" to "hulu|\\bhlu\\b",
+    "Crunchyroll" to "crunchyroll|\\bcru\\b", "SonyLIV" to "sony ?liv", "ZEE5" to "\\bzee5?\\b", "MUBI" to "mubi|\\bmbi\\b",
+    "Discovery+" to "discovery|\\bdpe\\b", "Viki" to "\\bviki?\\b", "MagellanTV" to "magellan|\\bmgl\\b", "CuriosityStream" to "curiosity|\\bcts\\b",
+).map { it.first to Regex(it.second) }
+
+private fun platformOf(ref: CatalogRef): String? {
+    val text = (ref.catalog.id + " " + ref.catalog.name).lowercase().replace('_', ' ').replace('.', ' ').replace('-', ' ')
+    return SERVICES.firstOrNull { it.second.containsMatchIn(text) }?.first
 }
 
 @Composable
