@@ -140,11 +140,13 @@ class MpvEngine : PlayerEngine {
         opt("hdr-compute-peak", "yes"); opt("tone-mapping", "bt.2390"); opt("target-colorspace-hint", "yes")
         opt("ao", "wasapi"); opt("audio-channels", "auto-safe"); opt("audio-exclusive", "no")
         opt("cache", "yes"); opt("cache-secs", "120"); opt("demuxer-max-bytes", "300MiB"); opt("demuxer-max-back-bytes", "100MiB")
+        // add-on streams often disguise HLS pieces as .jpg or .html; newer FFmpeg refuses those unless told not to
+        opt("demuxer-lavf-o", "extension_picky=0,allowed_extensions=ALL,allowed_segment_extensions=ALL")
         opt("network-timeout", "20"); opt("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5")
         opt("keep-open", "yes"); opt("idle", "yes"); opt("osc", "no"); opt("osd-level", "0"); opt("input-default-bindings", "no"); opt("input-vo-keyboard", "no")
         opt("sub-auto", "fuzzy"); opt("slang", "en,eng"); opt("embeddedfonts", "yes"); opt("sub-font-size", "46")
         req.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.let { opt("user-agent", it.value) }
-        val rest = req.headers.filterKeys { !it.equals("User-Agent", true) }.map { "${it.key}: ${it.value.replace(",", "%2C")}" }
+        val rest = req.headers.filterKeys { !it.equals("User-Agent", true) }.map { "${it.key}: ${it.value.replace(",", "\\,")}" }
         if (rest.isNotEmpty()) opt("http-header-fields", rest.joinToString(","))
         opt("glsl-shaders", File.createTempFile("kinora-glass", ".glsl").apply { deleteOnExit(); writeText(glassShader()) }.absolutePath)
         l.mpv_request_log_messages(c, "warn")

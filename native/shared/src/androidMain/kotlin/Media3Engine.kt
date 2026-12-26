@@ -57,6 +57,8 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
     private val main = Handler(Looper.getMainLooper())
     private var player by mutableStateOf<ExoPlayer?>(null)
     private var zoomed by mutableStateOf(false)
+    private var textureOk = true
+    override fun preferOverlaySurface(allow: Boolean) { textureOk = allow }
     override fun setZoom(on: Boolean) { zoomed = on }
     @Volatile private var released = false
 
@@ -212,7 +214,7 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
     @Composable
     override fun Surface(modifier: Modifier) {
         val p = player
-        val haze = VideoGlass.haze
+        val haze = if (textureOk) VideoGlass.haze else null
         key(haze != null) { AndroidView(
             modifier = if (haze != null) modifier.hazeSource(haze) else modifier,
             factory = { c ->

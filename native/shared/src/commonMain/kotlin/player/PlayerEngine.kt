@@ -59,6 +59,8 @@ interface PlayerEngine {
     /** true when the engine itself blurs the picture behind the glass panels (x, y, width, height, corner radius as fractions of the window) */
     val blursGlass: Boolean get() = false
     fun setGlass(rects: List<List<Float>>) {}
+    /** false for HDR and Dolby Vision: those need the normal video surface, or they may not start at all */
+    fun preferOverlaySurface(allow: Boolean) {}
     fun setZoom(on: Boolean) {}
 
     /** null turns subtitles off */

@@ -1,5 +1,13 @@
 ## Kinora, Phase 5
 
+**Latest fixes**
+- A source that shows nothing in 20 seconds is skipped
+- Android: HDR videos use the normal video surface again (no glass blur on them), which should fix slow or failed starts
+- Windows: fixes for headers and disguised HLS streams that stopped some videos
+- Taps respond instantly; play / pause and next below the timeline; chapter name under the title
+- Loading shows the backdrop with a slow zoom and what is happening
+- Simpler source list: name, quality, size
+
 **More**
 - Source button in the player, listing sources by their own names
 - Episodes panel, and next episode keeps working all the way through a series

@@ -160,7 +160,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     // real blur needs Android's Media3 on a TextureView; HDR keeps the normal surface so it stays HDR
     val glass = remember { dev.chrisbanes.haze.HazeState() }
     val playingHdr = queue.getOrNull(ui?.sourceIndex ?: 0)?.info?.hdr
-    val canBlur = engine != null && !engine.blursGlass // every Android engine, HDR included
+    val canBlur = svc.platform == app.kinora.core.Platform.ANDROID && (playingHdr == null || playingHdr == Hdr.NONE) // set before any engine exists, so the surface never swaps mid-start
     androidx.compose.runtime.SideEffect { VideoGlass.haze = if (canBlur) glass else null; VideoGlass.external = engine?.blursGlass == true }
     DisposableEffect(Unit) { onDispose { VideoGlass.haze = null; VideoGlass.external = false } }
     LaunchedEffect(engine) { snapshotFlow { VideoGlass.rects.values.toList() }.collect { engine?.setGlass(it) } }
@@ -303,9 +303,14 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                 }
             }
             .pointerInput(Unit) {
+                var lastTap: kotlin.time.TimeMark? = null
                 detectTapGestures(
-                    onTap = { if (locked || !visible) { visible = true; activity++ } else if (mouse) ctl?.togglePlay() else visible = false },
-                    onDoubleTap = { x -> if (!locked) ctl?.seekBy(if (x.x < size.width / 2) -tapSeek else tapSeek) },
+                    // react at once: waiting to rule out a double tap made every tap feel late
+                    onTap = { p ->
+                        val again = lastTap?.let { it.elapsedNow().inWholeMilliseconds < 280 } == true
+                        lastTap = kotlin.time.TimeSource.Monotonic.markNow()
+                        if (again && !locked && (p.x < size.width * 0.35f || p.x > size.width * 0.65f)) { ctl?.seekBy(if (p.x < size.width / 2) -tapSeek else tapSeek); visible = false }
+                        else if (locked || !visible) { visible = true; activity++ } else if (mouse) ctl?.togglePlay() else visible = false },
                     // hold for 2x, let go to return
                     onLongPress = { if (!locked) { holding = true; ctl?.engine?.value?.setSpeed(holdLabel.toFloatOrNull() ?: 2f) } },
                     onPress = { tryAwaitRelease(); holding = false; ctl?.engine?.value?.setSpeed(speed) },
@@ -317,13 +322,14 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         // Phase 2 intro: the artwork and title grow and fade into the picture
         AnimatedVisibility(!everStarted, enter = fadeIn(), exit = fadeOut(tween(700)) + androidx.compose.animation.scaleOut(tween(700), targetScale = 1.12f)) {
         Box(Modifier.fillMaxSize()) {
+        val drift by rememberInfiniteTransition().animateFloat(1f, 1.12f, infiniteRepeatable(tween(12_000), RepeatMode.Reverse))
         coil3.compose.AsyncImage(
-            model = req.preview.background ?: req.preview.poster, contentDescription = null,
-            contentScale = androidx.compose.ui.layout.ContentScale.Crop, alpha = 0.45f, modifier = Modifier.fillMaxSize().background(Color.Black),
+            model = req.preview.background ?: req.preview.id.takeIf { it.startsWith("tt") }?.let { "https://images.metahub.space/background/medium/" + it.substringBefore(':') + "/img" } ?: req.preview.poster, contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop, alpha = 0.55f, modifier = Modifier.fillMaxSize().background(Color.Black).scale(drift),
         )
         Loading(
             req.title,
-            ui?.notice ?: when {
+            ui?.notice ?: if (ui != null) { if (ui.state.status == PlayStatus.BUFFERING) "Buffering" else "Starting stream" } else when {
                 !searching && ranked.none { it.playable } -> "No playable source was found"
                 streams.isEmpty() -> "Finding sources ..."
                 else -> "Found ${streams.size} sources, picking the best one ..."
@@ -380,7 +386,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         }
 
         if (!everStarted && mouse && visible) Pressable(Modifier.padding(28.dp), onClick = onBack) { Icon(Ic.CLOSE, Color.White, 22.dp) }
-        AnimatedVisibility(visible && everStarted && !sheetOpen && !locked, enter = fadeIn(tween(220)) + androidx.compose.animation.scaleIn(tween(220), initialScale = 1.04f), exit = fadeOut(tween(300))) {
+        AnimatedVisibility(visible && everStarted && !sheetOpen && !locked, enter = fadeIn(tween(110)), exit = fadeOut(tween(110))) {
             TvControls(
                 logo = art, title = req.title, playing = st?.playing == true, position = st?.positionMs ?: 0, duration = st?.durationMs ?: 0, buffered = st?.bufferedMs ?: 0,
                 info = listOfNotNull(st?.videoInfo, ui?.engine?.name?.lowercase()).joinToString("  ·  "),
@@ -398,6 +404,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                 onPip = if (svc.platform == app.kinora.core.Platform.ANDROID) ({ visible = false; svc.enterPip() }) else null,
                 onEpisodes = if (videos.isNotEmpty()) ({ val o = !showEpisodes; closePanels(); showEpisodes = o }) else null,
                 chapters = chapters.map { it.first },
+                chapter = chapters.lastOrNull { it.first <= (st?.positionMs ?: 0L) }?.second,
                 onChapters = if (chapters.size > 1) ({ val o = !showChapters; closePanels(); showChapters = o }) else null,
             )
         }
@@ -451,7 +458,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         }
         if (showSources && controller != null) PopMenu(listOfNotNull(h?.takeIf { it > 0 }?.let { qName(it) }, lang?.uppercase()).joinToString(", ").ifEmpty { "SOURCES" }, at) {
             for (r in playable.filter { inCategory(it, h, lang) }.take(30))
-                MenuRow(sourceName(r.info.stream) + (r.info.sizeBytes?.let { ", " + gb(it) } ?: ""), cur != null && streamKey(r.info.stream) == streamKey(cur.info.stream)) { closePanels(); begin(r) }
+                MenuRow(listOfNotNull(sourceName(r.info.stream), r.info.height.takeIf { it > 0 }?.let { qName(it) }, r.info.sizeBytes?.let { gb(it) }).joinToString("   "), cur != null && streamKey(r.info.stream) == streamKey(cur.info.stream)) { closePanels(); begin(r) }
         }
         if (showEpisodes) PopMenu("EPISODES", at) {
             val season = videos.getOrNull(here)?.season
@@ -512,7 +519,7 @@ private fun Loading(title: String, message: String, failed: Boolean, logo: Strin
     val a by t.animateFloat(0.55f, 1f, infiniteRepeatable(tween(2200), RepeatMode.Reverse))
     Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         TitleArt(title, logo, Modifier.scale(if (failed) 1f else s), Alignment.Center)
-        if (failed) Txt(message, T.body(K.muted), Modifier.padding(top = 18.dp))
+        Txt(message, T.small(Color.White.copy(alpha = 0.55f)), Modifier.padding(top = 18.dp))
     }
 }
 

@@ -91,6 +91,8 @@ class VlcEngine(private val ctx: Context) : PlayerEngine {
     override fun seekTo(positionMs: Long) { main.post { player?.time = positionMs } }
     override fun setSpeed(speed: Float) { main.post { player?.rate = speed } }
     override val canDelay = true
+    private var textureOk = true
+    override fun preferOverlaySurface(allow: Boolean) { textureOk = allow }
     override fun tune(name: String, value: Float) {
         main.post {
             val p = player ?: return@post
@@ -115,12 +117,12 @@ class VlcEngine(private val ctx: Context) : PlayerEngine {
     @Composable
     override fun Surface(modifier: Modifier) {
         val p = player
-        val haze = VideoGlass.haze
+        val haze = if (textureOk) VideoGlass.haze else null
         AndroidView(
             modifier = if (haze != null) modifier.hazeSource(haze) else modifier,
             factory = { c -> VLCVideoLayout(c) },
             // the last "true" asks VLC for a TextureView, which the glass panels can blur
-            update = { layout -> if (p != null && !p.vlcVout.areViewsAttached()) p.attachViews(layout, null, true, true) },
+            update = { layout -> if (p != null && !p.vlcVout.areViewsAttached()) p.attachViews(layout, null, true, textureOk) },
         )
     }
 }

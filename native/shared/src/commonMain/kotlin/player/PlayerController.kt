@@ -2,6 +2,7 @@ package app.kinora.player
 
 import app.kinora.core.Engine
 import app.kinora.core.FailureKind
+import app.kinora.core.Hdr
 import app.kinora.core.HeaderVariant
 import app.kinora.core.HostMemory
 import app.kinora.core.PlaybackPolicy
@@ -58,6 +59,7 @@ class PlayerController(
     private var run = 0
     private var collector: Job? = null
     private var watchdog: Job? = null
+    private var limit: Job? = null
     private var lastReport = 0L
     private val hosts = HostMemory(svc.store.get("hostvariants"))
     private fun hostOf(i: Int) = StreamRanking.hostOf(candidates[i].info.stream.url ?: "")
@@ -80,6 +82,16 @@ class PlayerController(
         planner = PlaybackPolicy.Planner(c.engines)
         variant = hosts.variantFor(hostOf(i)) ?: HeaderVariant.ORIGINAL // a host that needed a plain user agent last time gets it straight away
         launch(c.engines.first())
+        // 20 seconds for a source to show its first picture, whatever retries happen meanwhile; then the next one
+        limit?.cancel()
+        limit = scope.launch {
+            delay(20_000)
+            if (!started && index == i) {
+                run++
+                _ui.update { it.copy(notice = "Source ${i + 1} did not start, trying the next one ...") }
+                begin(i + 1)
+            }
+        }
     }
 
     private fun launch(engine: Engine) {
@@ -95,6 +107,7 @@ class PlayerController(
             subtitles = cand.info.stream.subtitles + extraSubtitles,
         )
         val eng = svc.createEngine(engine)
+        eng.preferOverlaySurface(cand.info.hdr == Hdr.NONE)
         _engine.value = eng
         _ui.update { it.copy(sourceIndex = index, engine = engine, failed = false, started = false) }
 
@@ -105,6 +118,7 @@ class PlayerController(
                 if (st.positionMs > 0 && st.firstFrame) resumeMs = st.positionMs
                 if (st.firstFrame && st.status == PlayStatus.READY && !started) {
                     started = true
+                    limit?.cancel()
                     if (hosts.record(hostOf(index), variant)) svc.store.put("hostvariants", hosts.toJson())
                     _ui.update { it.copy(started = true, notice = null) }
                 }
@@ -133,10 +147,13 @@ class PlayerController(
         run++ // anything still arriving from the failed attempt is ignored
         if (started) planner = PlaybackPolicy.Planner(candidates[index].engines.ifEmpty { listOfNotNull(current) }) // a stall in the middle gets fresh retries
         when (val r = planner.next(kind, status)) {
-            is Recovery.RetrySame -> scope.launch {
-                _ui.update { it.copy(notice = "Reconnecting ...") }
-                delay(r.delayMs)
-                current?.let { launch(it) }
+            is Recovery.RetrySame -> {
+                val mine = run
+                scope.launch {
+                    _ui.update { it.copy(notice = "Reconnecting ...") }
+                    delay(r.delayMs)
+                    if (mine == run) current?.let { launch(it) }
+                }
             }
             is Recovery.RetryHeaders -> { variant = r.variant; _ui.update { it.copy(notice = "Trying a different request style ...") }; current?.let { launch(it) } }
             is Recovery.SwitchEngine -> { _ui.update { it.copy(notice = "Switching player ...") }; launch(r.engine) }
@@ -160,6 +177,7 @@ class PlayerController(
 
     fun release() {
         run++
+        limit?.cancel()
         val e = _engine.value
         if (e != null && started) onProgress(e.state.value.positionMs, e.state.value.durationMs)
         teardown()

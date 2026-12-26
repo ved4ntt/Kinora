@@ -67,12 +67,11 @@ fun Modifier.frost(shape: Shape, fill: Color = Color(0x14FFFFFF)): Modifier {
 fun artUrl(logo: String?, id: String): String? =
     logo?.takeIf { it.isNotBlank() } ?: if (id.startsWith("tt")) "https://images.metahub.space/logo/medium/" + id.substringBefore(':') + "/img" else null
 
-/** the source's own name and file, not the add-on's */
-fun sourceName(s: Stream): String {
-    val own = s.name?.replace('\n', ' ')?.replace(s.addonName, "", ignoreCase = true)?.trim().orEmpty()
-    val file = (s.title ?: s.description)?.substringBefore('\n')?.trim().orEmpty()
-    return listOf(own, file).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { s.addonName }
-}
+/** just the source's own name: quality and size are shown separately */
+fun sourceName(s: Stream): String =
+    s.name?.replace('\n', ' ')
+        ?.replace(Regex("""(?i)\b(4k|2160p|1440p|1080p|720p|480p|360p|hdr10|hdr|dv|sdr)\b|\d+(\.\d+)?\s?[GM]B|[^\p{L}\p{N} .\-]"""), " ")
+        ?.replace(Regex("""\s+"""), " ")?.trim()?.takeIf { it.isNotEmpty() } ?: s.addonName
 
 fun qName(height: Int) = if (height >= 2160) "4K" else "${height}p"
 
@@ -92,8 +91,12 @@ fun TvControls(
     onBack: () -> Unit, onToggle: () -> Unit, onSeekBy: (Long) -> Unit, onSeek: (Long) -> Unit, onSources: () -> Unit, onTracks: () -> Unit,
     hasNext: Boolean, onNext: () -> Unit, speed: Float, onSpeed: () -> Unit,
     episode: String, onAudio: () -> Unit, onQuality: () -> Unit, onInfo: () -> Unit, onLock: () -> Unit, onZoom: () -> Unit = {}, loading: Boolean = false, onPip: (() -> Unit)? = null,
-    onEpisodes: (() -> Unit)? = null, chapters: List<Long> = emptyList(), onChapters: (() -> Unit)? = null,
+    onEpisodes: (() -> Unit)? = null, chapters: List<Long> = emptyList(), onChapters: (() -> Unit)? = null, chapter: String? = null,
 ) {
+    // show the new play state the instant it is tapped, before the engine reports it
+    var tapped by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(playing, tapped) { if (tapped == playing) tapped = null else if (tapped != null) { kotlinx.coroutines.delay(1_500); tapped = null } }
+    val toggle = { tapped = !(tapped ?: playing); onToggle() }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(260.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000)))))
         Row(Modifier.padding(24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -102,8 +105,8 @@ fun TvControls(
         }
         if (duration > 0) Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(56.dp)) {
             Skip(Ic.REPLAY) { onSeekBy(-10_000) }
-            Pressable(onClick = onToggle) {
-                Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) { if (!loading) Icon(if (playing) Ic.PAUSE else Ic.PLAY, Color.White, 46.dp) }
+            Pressable(onClick = toggle) {
+                Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) { if (!loading) Icon(if (tapped ?: playing) Ic.PAUSE else Ic.PLAY, Color.White, 46.dp) }
             }
             Skip(Ic.SKIP) { onSeekBy(10_000) }
         }
@@ -112,6 +115,7 @@ fun TvControls(
                 Column(Modifier.weight(1f)) {
                     if (episode.isNotEmpty()) Txt(episode, T.small(Color.White), maxLines = 1)
                     Txt(title, T.title(Color.White), maxLines = 1)
+                    chapter?.let { Txt(it, T.small(Color(0xCCFFFFFF)), maxLines = 1) }
                 }
                 Cap {
                     CapIcon(Ic.QUALITY, onQuality)
@@ -119,11 +123,11 @@ fun TvControls(
                     CapIcon(Ic.AUDIO, onAudio)
                     CapIcon(Ic.CC, onTracks)
                     CapIcon(Ic.LIST, onSources)
-                    if (hasNext) CapIcon(Ic.NEXT, onNext)
                 }
             }
             TvSeekBar(position, duration, buffered, chapters, onSeek)
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Cap { CapIcon(if (tapped ?: playing) Ic.PAUSE else Ic.PLAY, toggle); if (hasNext) CapIcon(Ic.NEXT, onNext) }
                 Cap { CapIcon(Ic.INFO, onInfo) }
                 Cap { CapIcon(Ic.FULLSCREEN, onZoom) }
                 onPip?.let { Cap { CapIcon(Ic.PIP, it) } }
