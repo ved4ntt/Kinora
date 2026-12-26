@@ -239,9 +239,9 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     var mouse by remember { mutableStateOf(false) }
     // the pointer handlers below live as long as the screen: they must always see the CURRENT controller, not the one from the first frame
     val ctl by rememberUpdatedState(controller)
-    LaunchedEffect(activity, st?.playing, showSources, showTracks, showQuality, showInfo, showSpeed) {
+    LaunchedEffect(activity, st?.playing, showSources, showTracks, showQuality, showInfo, showSpeed, showEpisodes, showChapters) {
         visible = true
-        if (!showSources && !showTracks && !showQuality && !showInfo && !showSpeed) { delay(if (st?.playing == true) 3_200L else 6_000L); visible = false }
+        if (!showSources && !showTracks && !showQuality && !showInfo && !showSpeed && !showEpisodes && !showChapters) { delay(if (st?.playing == true) 3_200L else 6_000L); visible = false }
     }
 
     // The picture is drawn first. Everything on top of it (controls, menus) lives in VideoOverlay: on Android that is the same screen; on Windows the
@@ -265,7 +265,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                     Key.DirectionDown -> { setVol(volume - 5f); true }
                     Key.M -> { setVol(if (volume > 0f) 0f else 100f); true }
                     Key.F -> { WindowControl.toggle(); true }
-                    Key.Escape -> { if (showSources || showTracks || showQuality || showInfo || showSpeed) closePanels() else onBack(); true }
+                    Key.Escape -> { if (panelOpen) closePanels() else onBack(); true }
                     Key.N -> { nextReq?.let(onNext); true }
                     Key.C -> { val open = !showTracks; closePanels(); audioPanel = false; showTracks = open; true }
                     Key.RightBracket -> { stepSpeed(1); true }
@@ -380,7 +380,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         }
 
         if (!everStarted && mouse && visible) Pressable(Modifier.padding(28.dp), onClick = onBack) { Icon(Ic.CLOSE, Color.White, 22.dp) }
-        AnimatedVisibility(visible && everStarted && !sheetOpen && !locked, enter = fadeIn(tween(180)), exit = fadeOut(tween(300))) {
+        AnimatedVisibility(visible && everStarted && !sheetOpen && !locked, enter = fadeIn(tween(220)) + androidx.compose.animation.scaleIn(tween(220), initialScale = 1.04f), exit = fadeOut(tween(300))) {
             TvControls(
                 logo = art, title = req.title, playing = st?.playing == true, position = st?.positionMs ?: 0, duration = st?.durationMs ?: 0, buffered = st?.bufferedMs ?: 0,
                 info = listOfNotNull(st?.videoInfo, ui?.engine?.name?.lowercase()).joinToString("  ·  "),
@@ -404,7 +404,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
 
         val seg = segments.firstOrNull { st != null && st.positionMs >= it.second && st.positionMs < it.third - 1_000 }
         if (seg != null && ui?.started == true && !panelOpen && !locked) Box(Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 200.dp)) {
-            val nextUp = seg.first == "outro" && req.next != null
+            val nextUp = seg.first == "outro" && nextReq != null
             PrimaryButton(if (nextUp) "Next episode" else if (seg.first == "outro") "Skip credits" else "Skip " + seg.first, Modifier.width(210.dp), icon = Ic.NEXT) {
                 if (nextUp) nextReq?.let(onNext) else ctl?.seekTo(seg.third)
             }
@@ -424,15 +424,17 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                 MenuRow(qName(q), q == h) { switchTo(q, lang?.takeIf { l -> playable.any { inCategory(it, q, l) } }) }
         }
         if (showTracks && audioPanel && st != null) PopMenu("AUDIO", at) {
+            for (t in st.audioTracks) MenuRow(t.label, t.selected) { engine?.selectAudio(t.id); closePanels() }
             if (engine?.canDelay == true) {
                 MenuRow("Audio later  +0.1 s", false) { audioDelay += 0.1f; engine?.tune("audio-delay", audioDelay); hud = "Audio delay ${(audioDelay * 1000).toInt()} ms" }
                 MenuRow("Audio earlier  -0.1 s", false) { audioDelay -= 0.1f; engine?.tune("audio-delay", audioDelay); hud = "Audio delay ${(audioDelay * 1000).toInt()} ms" }
             }
-            for (t in st.audioTracks) MenuRow(t.label, t.selected) { engine?.selectAudio(t.id); closePanels() }
             for (l in playable.flatMap { it.info.languages }.distinct().sorted())
                 MenuRow(l.uppercase() + " sources", l == lang) { switchTo(h?.takeIf { q -> playable.any { inCategory(it, q, l) } }, l) }
         }
         if (showTracks && !audioPanel && st != null) PopMenu("SUBTITLES", at) {
+            MenuRow("Off", st.subtitleTracks.none { it.selected }) { engine?.selectSubtitle(null); closePanels() }
+            for (t in st.subtitleTracks) MenuRow(t.label, t.selected) { engine?.selectSubtitle(t.id); closePanels() }
             MenuRow("Bigger text", false) { subScale = (subScale + 0.2f).coerceAtMost(2f); engine?.tune("sub-scale", subScale) }
             MenuRow("Smaller text", false) { subScale = (subScale - 0.2f).coerceAtLeast(0.6f); engine?.tune("sub-scale", subScale) }
             MenuRow("Yellow text", subYellow) { subYellow = !subYellow; engine?.tune("sub-yellow", if (subYellow) 1f else 0f) }
@@ -443,8 +445,6 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                 MenuRow("Show later  +0.5 s", false) { subDelay += 0.5f; engine?.tune("sub-delay", subDelay); hud = "Subtitle delay $subDelay s" }
                 MenuRow("Show earlier  -0.5 s", false) { subDelay -= 0.5f; engine?.tune("sub-delay", subDelay); hud = "Subtitle delay $subDelay s" }
             }
-            MenuRow("Off", st.subtitleTracks.none { it.selected }) { engine?.selectSubtitle(null); closePanels() }
-            for (t in st.subtitleTracks) MenuRow(t.label, t.selected) { engine?.selectSubtitle(t.id); closePanels() }
         }
         if (showSpeed) PopMenu("SPEED", at) {
             for (v in speeds) MenuRow("${v}x", v == speed) { speed = v; engine?.setSpeed(v); closePanels() }

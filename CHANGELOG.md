@@ -1,9 +1,15 @@
 ## Kinora, Phase 5
 
+**More**
+- Source button in the player, listing sources by their own names
+- Episodes panel, and next episode keeps working all the way through a series
+- Chapters with marks on the timeline (Windows)
+- Subtitle colour, dark box and position, as well as size
+- Menus grow out of their buttons; wider, tidier pop-ups
+
 **SmartStream**
 - Long buffering steps down to a lighter source and keeps your place
 - Remembers which add-on played well
-- Choose a source yourself from the Quality menu
 
 **Player**
 - Hold to speed up, with a small "2x" mark

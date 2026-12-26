@@ -128,7 +128,7 @@ fun TvControls(
                 Cap { CapIcon(Ic.FULLSCREEN, onZoom) }
                 onPip?.let { Cap { CapIcon(Ic.PIP, it) } }
                 onEpisodes?.let { Cap { CapIcon(Ic.TV, it) } }
-                onChapters?.let { Cap { CapIcon(Ic.SKIP, it) } }
+                onChapters?.let { Cap { CapIcon(Ic.CHAPTERS, it) } }
             }
         }
     }
