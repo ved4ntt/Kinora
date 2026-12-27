@@ -11,6 +11,19 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import app.kinora.data.PlatformBackHandler
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,7 +94,12 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
     val open = service
     if (open != null) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 28.dp, bottom = 150.dp)) {
-            item { SectionTitle("\u2039  $open", Modifier.padding(start = pad, bottom = 14.dp).clickable { service = null }) }
+            item {
+                Column(Modifier.padding(start = pad, bottom = 20.dp)) {
+                    SectionTitle("\u2039  $open", Modifier.padding(bottom = 12.dp).clickable { service = null })
+                    ServiceTile(open, if (wide) 440.dp else 300.dp) {}
+                }
+            }
             items(services[open].orEmpty(), key = { it.addon.url + "|" + it.catalog.type + "|" + it.catalog.id }) { ref -> CatalogRow(repo, ref, pad, posterW, onOpen, portrait = true) }
         }
         return
@@ -105,12 +123,7 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
             Column(Modifier.padding(bottom = 26.dp)) {
                 SectionTitle("Streaming", Modifier.padding(start = pad))
                 LazyRow(contentPadding = PaddingValues(horizontal = pad, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(services.keys.toList()) { name ->
-                        Box(
-                            Modifier.width(if (wide) 190.dp else 140.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(K.RADIUS_CARD.dp)).background(K.surfaceHi).clickable { service = name },
-                            contentAlignment = Alignment.Center,
-                        ) { Txt(name, T.title(), maxLines = 1) }
-                    }
+                    items(services.keys.toList()) { name -> ServiceTile(name, if (wide) 240.dp else 156.dp) { service = name } }
                 }
             }
         }
@@ -134,6 +147,51 @@ private fun CatalogRow(repo: KinoraRepository, ref: CatalogRef, pad: Dp, posterW
         } else {
             CardRow(list, pad) { PosterCard(it, posterW, portrait) { onOpen(it) } }
         }
+    }
+}
+
+/** service artwork lives in media/services in the repository, so it can change without an app update */
+private const val SERVICE_MEDIA = "https://raw.githubusercontent.com/ved4ntt/Kinora/main/media/services/"
+
+/** the service's artwork; on hover, or while held on a phone, its intro plays from a sheet of 80 frames (8 across, 10 down) */
+@Composable
+private fun ServiceTile(name: String, width: Dp, onClick: () -> Unit) {
+    val slug = name.lowercase().filter { it.isLetterOrDigit() }
+    var active by remember { mutableStateOf(false) }
+    var ready by remember { mutableStateOf(false) }
+    var frame by remember { mutableStateOf(0) }
+    LaunchedEffect(active, ready) {
+        frame = 0
+        while (active && ready) { delay(66); frame = (frame + 1) % 80 }
+    }
+    Box(
+        Modifier.width(width).aspectRatio(16f / 9f).clip(RoundedCornerShape(K.RADIUS_CARD.dp)).background(K.surfaceHi)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val type = awaitPointerEvent().type
+                        if (type == PointerEventType.Enter) active = true
+                        if (type == PointerEventType.Exit) active = false
+                    }
+                }
+            }
+            .pointerInput(name) { detectTapGestures(onTap = { onClick() }, onLongPress = { active = true }, onPress = { tryAwaitRelease(); active = false }) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Txt(name, T.title(), maxLines = 1) // covered by the artwork when there is some
+        AsyncImage(model = "$SERVICE_MEDIA$slug.png", contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (active) AsyncImage(
+            model = ImageRequest.Builder(LocalPlatformContext.current).data("$SERVICE_MEDIA$slug.jpg").size(coil3.size.Size.ORIGINAL).build(),
+            contentDescription = null, contentScale = ContentScale.FillBounds, onSuccess = { ready = true },
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                transformOrigin = TransformOrigin(0f, 0f)
+                scaleX = 8f
+                scaleY = 10f
+                translationX = -(frame % 8) * size.width
+                translationY = -(frame / 8) * size.height
+                alpha = if (ready) 1f else 0f
+            },
+        )
     }
 }
 
@@ -173,7 +231,7 @@ private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Bool
     var index by remember { mutableIntStateOf(0) }
     // moves on by itself every 8 seconds; picking a title on the rail restarts the wait
     LaunchedEffect(index, items.size) { if (items.size > 1) { delay(8_000); index = (index + 1) % items.size } }
-    val h = if (wide) 580.dp else 700.dp
+    val h = if (wide) 660.dp else 700.dp
     var dx by remember { mutableStateOf(0f) }
     val swipe = rememberDraggableState { dx += it }
     Box(Modifier.fillMaxWidth().height(h).draggable(swipe, Orientation.Horizontal, onDragStopped = {

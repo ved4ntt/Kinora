@@ -1,6 +1,8 @@
 ## Kinora, Phase 5
 
 **Latest fixes**
+- Streaming tiles with real artwork; hover (or hold on Android) plays the service's intro
+- Bigger Home banner on Windows
 - Streaming row on Home: tap a service to see its own movies and series
 - Portrait posters on Explore, Search and the streaming pages
 - A source that shows nothing in 20 seconds is skipped
