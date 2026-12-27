@@ -1,6 +1,10 @@
 ## Kinora, Phase 5
 
 **Latest fixes**
+- Windows: update downloads try a second route when the network blocks GitHub
+- Streaming row: bigger, most popular first, artwork for every service, previews play by themselves on Android
+- "See all" on rows, and dragged rows glide
+- Tap the Home banner to open a title
 - Streaming tiles with real artwork; hover (or hold on Android) plays the service's intro
 - Bigger Home banner on Windows
 - Streaming row on Home: tap a service to see its own movies and series

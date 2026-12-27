@@ -23,7 +23,7 @@ val appVersion = providers.gradleProperty("kinora.versionName").get().substringB
 compose.desktop {
     application {
         mainClass = "app.kinora.desktop.MainKt"
-        jvmArgs += listOf("-Dfile.encoding=UTF-8", "-Dkinora.version=$appVersion")
+        jvmArgs += listOf("-Dfile.encoding=UTF-8", "-Dkinora.version=$appVersion", "-Djava.net.useSystemProxies=true")
 
         nativeDistributions {
             targetFormats(TargetFormat.Msi)

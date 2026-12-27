@@ -91,7 +91,7 @@ fun KinoraApp(svc: PlatformServices, deepLink: StateFlow<String?>) {
             splash = false
         }
 
-        LaunchedEffect(Unit) { Updates.auto(svc) }
+        LaunchedEffect(Unit) { previewsAutoplay = svc.platform == app.kinora.core.Platform.ANDROID; Updates.auto(svc) }
 
         PlatformBackHandler(enabled = authOpen || stack.size > 1) { if (authOpen) authOpen = false else stack.removeLastOrNull() }
 

@@ -12,6 +12,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import app.kinora.data.PlatformBackHandler
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -120,11 +122,10 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
             }
         }
         if (services.isNotEmpty()) item(key = "services") {
-            Column(Modifier.padding(bottom = 26.dp)) {
+            // the one row that stands out: bigger tiles on a soft accent glow, most popular first
+            Column(Modifier.padding(bottom = 30.dp).background(Brush.verticalGradient(listOf(Color.Transparent, K.accent.copy(alpha = 0.16f), Color.Transparent))).padding(vertical = 16.dp)) {
                 SectionTitle("Streaming", Modifier.padding(start = pad))
-                LazyRow(contentPadding = PaddingValues(horizontal = pad, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(services.keys.toList()) { name -> ServiceTile(name, if (wide) 240.dp else 156.dp) { service = name } }
-                }
+                CardRow(services.keys.sortedBy { POPULAR.indexOf(it).let { i -> if (i < 0) 99 else i } }, pad) { name -> ServiceTile(name, if (wide) 300.dp else 204.dp) { service = name } }
             }
         }
         items(rows.filter { platformOf(it) == null }, key = { it.addon.url + "|" + it.catalog.type + "|" + it.catalog.id }) { ref -> CatalogRow(repo, ref, pad, posterW, onOpen) }
@@ -150,6 +151,10 @@ private fun CatalogRow(repo: KinoraRepository, ref: CatalogRef, pad: Dp, posterW
     }
 }
 
+/** Android has no hover, so there the tiles on screen play by themselves */
+var previewsAutoplay by mutableStateOf(false)
+private val POPULAR = listOf("Netflix", "Prime Video", "JioHotstar", "Disney+", "Apple TV+", "HBO Max", "SonyLIV", "ZEE5", "Crunchyroll", "Hulu", "Discovery+", "MUBI", "Viki", "MagellanTV", "CuriosityStream")
+
 /** service artwork lives in media/services in the repository, so it can change without an app update */
 private const val SERVICE_MEDIA = "https://raw.githubusercontent.com/ved4ntt/Kinora/main/media/services/"
 
@@ -160,12 +165,19 @@ private fun ServiceTile(name: String, width: Dp, onClick: () -> Unit) {
     var active by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
     var frame by remember { mutableStateOf(0) }
-    LaunchedEffect(active, ready) {
+    var resting by remember { mutableStateOf(false) }
+    val playing = active || previewsAutoplay
+    LaunchedEffect(playing, ready) {
         frame = 0
-        while (active && ready) { delay(66); frame = (frame + 1) % 80 }
+        resting = false
+        while (playing && ready) {
+            delay(66)
+            frame = (frame + 1) % 80
+            if (frame == 0) { resting = true; delay(2_500); resting = false } // hold the logo between loops
+        }
     }
     Box(
-        Modifier.width(width).aspectRatio(16f / 9f).clip(RoundedCornerShape(K.RADIUS_CARD.dp)).background(K.surfaceHi)
+        Modifier.width(width).aspectRatio(16f / 9f).clip(RoundedCornerShape(K.RADIUS_CARD.dp)).background(K.surfaceHi).border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(K.RADIUS_CARD.dp))
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -180,7 +192,7 @@ private fun ServiceTile(name: String, width: Dp, onClick: () -> Unit) {
     ) {
         Txt(name, T.title(), maxLines = 1) // covered by the artwork when there is some
         AsyncImage(model = "$SERVICE_MEDIA$slug.png", contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        if (active) AsyncImage(
+        if (playing) AsyncImage(
             model = ImageRequest.Builder(LocalPlatformContext.current).data("$SERVICE_MEDIA$slug.jpg").size(coil3.size.Size.ORIGINAL).build(),
             contentDescription = null, contentScale = ContentScale.FillBounds, onSuccess = { ready = true },
             modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -189,7 +201,7 @@ private fun ServiceTile(name: String, width: Dp, onClick: () -> Unit) {
                 scaleY = 10f
                 translationX = -(frame % 8) * size.width
                 translationY = -(frame / 8) * size.height
-                alpha = if (ready) 1f else 0f
+                alpha = if (ready && !resting) 1f else 0f
             },
         )
     }
@@ -241,7 +253,7 @@ private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Bool
         val m = items.getOrNull(index)
         if (m == null) { Skeleton(Modifier.fillMaxSize()); return@Box }
         Crossfade(m, animationSpec = tween(750)) { cur ->
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().clickable { onOpen(cur) }) {
                 Img(cur.background ?: cur.poster, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to K.bg)))
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x80000000), 0.22f to Color.Transparent)))
@@ -279,7 +291,6 @@ private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Bool
             }
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                PrimaryButton("Details", Modifier.weight(1f), icon = Ic.PLAY) { onOpen(m) }
                 GlassButton(Ic.PLUS, { repo.toggleLibrary(m) })
             }
         }

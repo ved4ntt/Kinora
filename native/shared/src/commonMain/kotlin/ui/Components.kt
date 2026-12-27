@@ -13,6 +13,15 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.derivedStateOf
@@ -172,11 +181,33 @@ fun PosterCard(m: MetaPreview, width: Dp, portrait: Boolean = false, onClick: ()
 
 /** a row you can swipe by finger or drag with the mouse; the leading card pops up as you go */
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun <T> CardRow(list: List<T>, pad: Dp, card: @Composable (T) -> Unit) {
+    // a small "See all" on the title line turns the row into a grid of everything in it
+    var all by remember { mutableStateOf(false) }
+    if (list.size > 3) Box(
+        Modifier.fillMaxWidth().layout { measurable, constraints ->
+            val p = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+            layout(p.width, 0) { p.place(0, -p.height - 14.dp.roundToPx()) }
+        }.padding(end = pad),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Pressable(onClick = { all = !all }) { Txt(if (all) "Show less  \u2191" else "See all  \u203A", T.small(K.muted)) }
+    }
+    if (all) {
+        androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = pad, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { list.forEach { card(it) } }
+        return
+    }
     val state = rememberLazyListState()
     val lead by remember { derivedStateOf { if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) -1 else state.firstVisibleItemIndex + if (state.firstVisibleItemScrollOffset > 80) 1 else 0 } }
     LazyRow(
-        Modifier.draggable(rememberDraggableState { state.dispatchRawDelta(-it) }, Orientation.Horizontal),
+        // drag with the mouse and let go: the row glides on
+        Modifier.draggable(rememberDraggableState { state.dispatchRawDelta(-it) }, Orientation.Horizontal, onDragStopped = { velocity ->
+            state.scroll {
+                var last = 0f
+                androidx.compose.animation.core.AnimationState(0f, -velocity).animateDecay(androidx.compose.animation.core.exponentialDecay()) { scrollBy(value - last); last = value }
+            }
+        }),
         state = state, contentPadding = PaddingValues(horizontal = pad, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         itemsIndexed(list) { i, item ->
