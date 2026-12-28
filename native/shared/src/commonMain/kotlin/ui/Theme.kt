@@ -24,7 +24,7 @@ object K {
     val text = Color(0xFFF1EFEA)
     val muted = Color(0xFF9BA1AB)
     val faint = Color(0x66F1EFEA)
-    val accent = Color(0xFF4CC3AE)
+    val accent = Color(0xFFF1EFEA)
     val imdb = Color(0xFFF5C518)
     val danger = Color(0xFFFF6B6B)
     val hairline = Color(0x1FFFFFFF)

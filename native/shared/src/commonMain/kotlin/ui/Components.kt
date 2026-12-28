@@ -189,11 +189,15 @@ fun <T> CardRow(list: List<T>, pad: Dp, card: @Composable (T) -> Unit) {
         }.padding(end = pad),
         contentAlignment = Alignment.CenterEnd,
     ) {
-        Pressable(onClick = { all = !all }) { Txt(if (all) "Show less  \u2191" else "See all  \u203A", T.small(K.muted)) }
+        Pressable(onClick = { all = true }) { Txt("\u203A", T.title(K.muted), Modifier.padding(horizontal = 8.dp)) }
     }
-    if (all) {
-        androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = pad, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { list.forEach { card(it) } }
-        return
+    if (all) androidx.compose.ui.window.Dialog({ all = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(K.bg).padding(horizontal = pad, vertical = 32.dp)) {
+            Pressable(onClick = { all = false }) { Txt("\u2039  Back", T.title()) }
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.padding(top = 20.dp)) {
+                item { androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { list.forEach { card(it) } } }
+            }
+        }
     }
     val state = rememberLazyListState()
     val lead by remember { derivedStateOf { if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) -1 else state.firstVisibleItemIndex + if (state.firstVisibleItemScrollOffset > 80) 1 else 0 } }

@@ -38,7 +38,6 @@ fun ExploreScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -
     val addons by repo.addons.collectAsState()
     var type by remember { mutableStateOf("movie") }
     var query by remember { mutableStateOf("") }
-    val sr by searchState(repo, if (wide) "" else query)
     val catalogs = remember(addons, type) { AddonProtocol.browsableCatalogs(addons, setOf(type)) }
     var sel by remember(type) { mutableIntStateOf(0) }
     val ref = catalogs.getOrNull(sel)
@@ -71,7 +70,7 @@ fun ExploreScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -
         }
         if (!wide) SearchField(query, { query = it }, Modifier.padding(start = pad, end = pad, top = 14.dp))
         // phones: Explore and Search are one page. Typing replaces the catalogs with the results, which appear as the sources answer.
-        if (!wide && query.trim().length >= 2) { SearchResultsGrid(sr, query, false, onOpen); return@Column }
+        if (!wide && query.trim().length >= 2) { SearchRows(repo, query, false, onOpen); return@Column }
         if (catalogs.size > 1) LazyRow(Modifier.padding(top = 14.dp), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(catalogs.size) { i -> Chip(catalogs[i].catalog.name.ifBlank { catalogs[i].catalog.id }, i == sel) { sel = i } }
         }

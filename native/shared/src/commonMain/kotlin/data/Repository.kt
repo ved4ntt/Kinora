@@ -198,6 +198,9 @@ class KinoraRepository(private val svc: PlatformServices, val supabase: Supabase
         return items
     }
 
+    suspend fun searchIn(ref: CatalogRef, q: String): List<MetaPreview> =
+        AddonProtocol.parseMetas(json(ref.addon, "catalog", ref.catalog.type, ref.catalog.id, mapOf("search" to q), 8_000), ref.catalog.type)
+
     suspend fun search(query: String): List<MetaPreview> {
         val q = query.trim()
         if (q.length < 2) return emptyList()

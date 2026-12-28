@@ -112,17 +112,17 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
                 CardRow(cont, pad) { WideCard(it, if (wide) 340.dp else 258.dp) { onResume(it) } }
             }
         }
-        if (saved.isNotEmpty()) item(key = "mylist") {
-            Column(Modifier.padding(bottom = 26.dp)) {
-                SectionTitle("Your list", Modifier.padding(start = pad))
-                CardRow(saved, pad) { PosterCard(it, posterW) { onOpen(it) } }
-            }
-        }
         if (services.isNotEmpty()) item(key = "services") {
             // the one row that stands out: bigger tiles on a soft accent glow, most popular first
             Column(Modifier.padding(bottom = 30.dp).background(Brush.verticalGradient(listOf(Color.Transparent, K.accent.copy(alpha = 0.16f), Color.Transparent))).padding(vertical = 16.dp)) {
                 SectionTitle("Streaming", Modifier.padding(start = pad))
                 CardRow(services.keys.sortedBy { POPULAR.indexOf(it).let { i -> if (i < 0) 99 else i } }, pad) { name -> ServiceTile(name, if (wide) 300.dp else 204.dp) { service = name } }
+            }
+        }
+        if (saved.isNotEmpty()) item(key = "mylist") {
+            Column(Modifier.padding(bottom = 26.dp)) {
+                SectionTitle("Your list", Modifier.padding(start = pad))
+                CardRow(saved, pad) { PosterCard(it, posterW) { onOpen(it) } }
             }
         }
         items(rows.filter { platformOf(it) == null }, key = { it.addon.url + "|" + it.catalog.type + "|" + it.catalog.id }) { ref -> CatalogRow(repo, ref, pad, posterW, onOpen) }
@@ -250,7 +250,7 @@ private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Bool
         val m = items.getOrNull(index)
         if (m == null) { Skeleton(Modifier.fillMaxSize()); return@Box }
         Crossfade(m, animationSpec = tween(750)) { cur ->
-            Box(Modifier.fillMaxSize().clickable { onOpen(cur) }) {
+            Box(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onOpen(cur) }) {
                 Img(cur.background ?: cur.poster, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to K.bg)))
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x80000000), 0.22f to Color.Transparent)))
@@ -288,17 +288,14 @@ private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Bool
             }
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                GlassButton(Ic.PLUS, { repo.toggleLibrary(m) })
             }
         }
 
         // the rail
         if (items.size > 1) {
-            if (wide) Column(Modifier.align(Alignment.CenterEnd).padding(end = 32.dp, top = 70.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items.forEachIndexed { i, it -> RailThumb(it, i == index) { index = i } }
-            } else LazyRow(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp), contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) { itemsIndexed(items) { i, it -> RailThumb(it, i == index) { index = i } } }
+            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = if (wide) 18.dp else 130.dp), Arrangement.spacedBy(6.dp)) {
+                repeat(items.size) { i -> Box(Modifier.width(if (i == index) 18.dp else 6.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(if (i == index) 0.9f else 0.35f)).clickable { index = i }) }
+            }
         }
     }
 }

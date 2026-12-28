@@ -22,6 +22,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,6 +95,32 @@ fun SearchDropdown(state: SearchState, query: String, onOpen: (MetaPreview) -> U
                 }
             }
             if (state.loading) item { Txt("Searching more sources ...", T.tiny(), Modifier.padding(12.dp)) }
+        }
+    }
+}
+
+/** full-page results: Movies, then Series, then one row per other add-on catalog, all as posters */
+@Composable
+fun SearchRows(repo: KinoraRepository, query: String, wide: Boolean, onOpen: (MetaPreview) -> Unit, modifier: Modifier = Modifier) {
+    val addons by repo.addons.collectAsState()
+    val refs = remember(addons) { app.kinora.core.AddonProtocol.searchCatalogs(addons) }
+    val q = query.trim()
+    val found = remember(q, refs) { mutableStateMapOf<Int, List<MetaPreview>>() }
+    LaunchedEffect(q, refs) { delay(250); refs.forEachIndexed { i, r -> launch { found[i] = repo.searchIn(r, q) } } }
+    val main = listOf("movie", "series").map { t -> refs.indexOfFirst { it.catalog.type == t } }.filter { it >= 0 }
+    val shown = main.flatMap { found[it].orEmpty() }.map { it.key }.toSet()
+    val rows = (main + (refs.indices - main.toSet())).mapNotNull { i ->
+        val list = found[i].orEmpty().filter { i in main || it.key !in shown }
+        if (list.isEmpty()) null else Triple(i, if (i !in main) refs[i].title else if (refs[i].catalog.type == "movie") "Movies" else "Series", list)
+    }
+    val pad = if (wide) 32.dp else 16.dp
+    LazyColumn(modifier.pointerInput(Unit) {}, contentPadding = PaddingValues(top = 18.dp, bottom = 150.dp)) {
+        if (rows.isEmpty()) item { Txt(if (found.size < refs.size) "Searching ..." else "Nothing found for \"$q\"", T.body(K.muted), Modifier.padding(pad)) }
+        items(rows, key = { it.first }) { (_, title, list) ->
+            Column(Modifier.padding(bottom = 24.dp)) {
+                SectionTitle(title, Modifier.padding(start = pad))
+                CardRow(list, pad) { PosterCard(it, if (wide) 150.dp else 112.dp, portrait = true) { onOpen(it) } }
+            }
         }
     }
 }

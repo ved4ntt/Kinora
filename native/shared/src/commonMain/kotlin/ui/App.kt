@@ -131,8 +131,7 @@ fun KinoraApp(svc: PlatformServices, deepLink: StateFlow<String?>) {
                     if (wide) {
                         TopDock(top.tab, name, query, { query = it }, select, Modifier.align(Alignment.TopCenter))
                         // Windows: search is a bar in the dock; the results open under it as you type, best matches first
-                        val found by searchState(repo, query)
-                        if (query.trim().length >= 2) SearchDropdown(found, query, { m -> query = ""; open(m) }, Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 148.dp))
+                        if (query.trim().length >= 2) SearchRows(repo, query, true, { m -> query = ""; open(m) }, Modifier.padding(top = 76.dp).fillMaxSize().background(K.bg))
                     } else BottomDock(top.tab, name, select, Modifier.align(Alignment.BottomCenter))
                 }
 
