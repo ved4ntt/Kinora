@@ -61,9 +61,9 @@ private val glide = spring<Int>(dampingRatio = 0.82f, stiffness = Spring.Stiffne
 @Composable
 fun Avatar(name: String, size: Dp = 32.dp, modifier: Modifier = Modifier) {
     Box(
-        modifier.size(size).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF4CC3AE), Color(0xFF2B6F8F)))),
+        modifier.size(size).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF5A6172), Color(0xFF2A2E38)))),
         contentAlignment = Alignment.Center,
-    ) { Txt((name.trim().firstOrNull() ?: 'K').uppercase(), T.tiny(Color(0xFF04100E))) }
+    ) { Txt((name.trim().firstOrNull() ?: 'K').uppercase(), T.tiny(K.text)) }
 }
 
 /**
@@ -82,15 +82,15 @@ fun TopDock(current: Tab, profileName: String, query: String, onQuery: (String) 
             val w by animateIntAsState(target?.second ?: 0, glide)
             val density = LocalDensity.current
             Box {
-                if (target != null && current in tabs) Box(Modifier.offset { IntOffset(x, 0) }.width(with(density) { w.toDp() }).height(42.dp).clip(RoundedCornerShape(100.dp)).background(highlight))
+                if (target != null && current in tabs) Box(Modifier.offset { IntOffset(x, 0) }.width(with(density) { w.toDp() }).height(42.dp).clip(RoundedCornerShape(100.dp)).background(K.text))
                 Row {
                     for (t in tabs) {
                         val active = t == current
                         Pressable(Modifier.onGloballyPositioned { pos[t] = it.positionInParent().x.toInt() to it.size.width }, lift = 1.04f, onClick = { onSelect(t) }) {
                             Row(Modifier.height(42.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Pop(active) { Icon(t.ic, if (active) K.text else dockText, 20.dp) }
+                                Pop(active) { Icon(t.ic, if (active) K.bg else dockText, 20.dp) }
                                 Spacer(Modifier.width(8.dp))
-                                Txt(t.label, T.body(if (active) K.text else dockText), maxLines = 1)
+                                Txt(t.label, T.body(if (active) K.bg else dockText), maxLines = 1)
                             }
                         }
                     }
@@ -111,11 +111,12 @@ fun TopDock(current: Tab, profileName: String, query: String, onQuery: (String) 
 @Composable
 private fun DockSearch(query: String, onQuery: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    var hadFocus by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val width by animateDpAsState(if (open || query.isNotEmpty()) 320.dp else 54.dp, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
     LaunchedEffect(open) { if (open) runCatching { focus.requestFocus() } }
     Row(
-        Modifier.width(width).height(54.dp).dockGlass(RoundedCornerShape(100.dp))
+        Modifier.width(width).height(52.dp).dockGlass(RoundedCornerShape(100.dp))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open = true }.padding(horizontal = 17.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -124,7 +125,7 @@ private fun DockSearch(query: String, onQuery: (String) -> Unit) {
             Box(Modifier.weight(1f).padding(start = 10.dp)) {
                 if (query.isEmpty()) Txt("Search movies and series", T.body(Color(0x99F1EFEA)), maxLines = 1)
                 BasicTextField(
-                    query, onQuery, Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { if (!it.isFocused && query.isEmpty()) open = false },
+                    query, onQuery, Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { if (it.isFocused) hadFocus = true else if (hadFocus && query.isEmpty()) { hadFocus = false; open = false } },
                     singleLine = true, textStyle = T.body(), cursorBrush = SolidColor(K.accent),
                 )
             }
@@ -148,15 +149,15 @@ fun BottomDock(current: Tab, profileName: String, onSelect: (Tab) -> Unit, modif
     val x by animateDpAsState(cell * tabs.indexOf(current), spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow))
     Box(modifier.padding(bottom = 16.dp)) {
         Box(Modifier.dockGlass(RoundedCornerShape(100.dp)).padding(6.dp)) {
-            Box(Modifier.offset(x = x).size(cell, 56.dp).clip(RoundedCornerShape(100.dp)).background(highlight))
+            Box(Modifier.offset(x = x).size(cell, 56.dp).clip(RoundedCornerShape(100.dp)).background(K.text))
             Row {
                 for (t in tabs) {
                     val active = t == current
                     Pressable(Modifier.width(cell).height(56.dp), lift = 1.06f, onClick = { onSelect(t) }) {
                         Column(Modifier.width(cell).height(56.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Pop(active) { if (t == Tab.Settings) Avatar(profileName, 22.dp) else Icon(t.ic, if (active) K.text else dockText, 22.dp) }
+                            Pop(active) { if (t == Tab.Settings) Avatar(profileName, 22.dp) else Icon(t.ic, if (active) K.bg else dockText, 22.dp) }
                             Spacer(Modifier.height(3.dp))
-                            Txt(t.label, T.tiny(if (active) K.text else dockText), maxLines = 1)
+                            Txt(t.label, T.tiny(if (active) K.bg else dockText), maxLines = 1)
                         }
                     }
                 }

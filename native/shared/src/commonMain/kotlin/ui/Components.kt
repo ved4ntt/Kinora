@@ -91,7 +91,7 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: Ic? = null,
     Pressable(modifier, lift = 1.02f, onClick = onClick) {
         Row(
             Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(100.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFF63DCC5), Color(0xFF38AE9A)))).padding(horizontal = 26.dp),
+                .background(K.text).padding(horizontal = 26.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) { Icon(icon, Color(0xFF04100E), 20.dp); Spacer(Modifier.width(10.dp)) }
@@ -124,7 +124,7 @@ fun GlassButton(ic: Ic, onClick: () -> Unit, modifier: Modifier = Modifier, size
 /** a selectable pill: genres, catalogs, seasons, tabs */
 @Composable
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
-    val bg by animateColorAsState(if (selected) Color(0x334CC3AE) else Color(0x1AFFFFFF))
+    val bg by animateColorAsState(if (selected) Color(0x40FFFFFF) else Color(0x1AFFFFFF))
     val fg by animateColorAsState(if (selected) K.accent else K.text)
     Pressable(onClick = onClick, lift = 1.04f) {
         Box(Modifier.clip(RoundedCornerShape(100.dp)).background(bg).padding(horizontal = 16.dp, vertical = 9.dp)) { Txt(text, T.small(fg), maxLines = 1) }

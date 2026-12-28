@@ -54,6 +54,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -84,7 +86,7 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
         }.take(20)
     }
     val pad = if (wide) 32.dp else 16.dp
-    val posterW = if (wide) 158.dp else 122.dp
+    val posterW = if (wide) 146.dp else 118.dp
 
     // catalogs that belong to a streaming service sit behind its tile instead of filling Home
     val services = remember(rows) { rows.filter { platformOf(it) != null }.groupBy { platformOf(it).orEmpty() } }
@@ -104,19 +106,29 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
         return
     }
 
+    var art by remember { mutableStateOf<String?>(null) }
+    Box(Modifier.fillMaxSize()) {
+    // the banner's artwork, blurred, sits behind every row
+    Crossfade(art, animationSpec = tween(900)) { url ->
+        if (url != null) AsyncImage(
+            model = ImageRequest.Builder(LocalPlatformContext.current).data(url).size(96, 54).build(),
+            contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.42f,
+            modifier = Modifier.fillMaxSize().blur(64.dp),
+        )
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 150.dp)) {
-        item(key = "spotlight") { Spotlight(repo, rows, wide, onOpen) }
+        item(key = "spotlight") { Box(if (wide) Modifier.fillMaxWidth().fillParentMaxHeight(0.84f) else Modifier.fillMaxWidth().height(700.dp)) { Spotlight(repo, rows, wide, onOpen) { art = it } } }
         if (cont.isNotEmpty()) item(key = "continue") {
             Column(Modifier.padding(top = 10.dp, bottom = 26.dp)) {
                 SectionTitle("Continue watching", Modifier.padding(start = pad))
-                CardRow(cont, pad) { WideCard(it, if (wide) 340.dp else 258.dp) { onResume(it) } }
+                CardRow(cont, pad) { WideCard(it, if (wide) 308.dp else 250.dp) { onResume(it) } }
             }
         }
         if (services.isNotEmpty()) item(key = "services") {
             // the one row that stands out: bigger tiles on a soft accent glow, most popular first
-            Column(Modifier.padding(bottom = 30.dp).background(Brush.verticalGradient(listOf(Color.Transparent, K.accent.copy(alpha = 0.16f), Color.Transparent))).padding(vertical = 16.dp)) {
+            Column(Modifier.padding(bottom = 30.dp).padding(vertical = 16.dp)) {
                 SectionTitle("Streaming", Modifier.padding(start = pad))
-                CardRow(services.keys.sortedBy { POPULAR.indexOf(it).let { i -> if (i < 0) 99 else i } }, pad) { name -> ServiceTile(name, if (wide) 300.dp else 204.dp) { service = name } }
+                CardRow(services.keys.sortedBy { POPULAR.indexOf(it).let { i -> if (i < 0) 99 else i } }, pad) { name -> ServiceTile(name, if (wide) 272.dp else 196.dp) { service = name } }
             }
         }
         if (saved.isNotEmpty()) item(key = "mylist") {
@@ -127,6 +139,7 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
         }
         items(rows.filter { platformOf(it) == null }, key = { it.addon.url + "|" + it.catalog.type + "|" + it.catalog.id }) { ref -> CatalogRow(repo, ref, pad, posterW, onOpen) }
         if (rows.isEmpty()) item { Empty("Loading your sources ...", Modifier.height(240.dp)) }
+    }
     }
 }
 
@@ -228,7 +241,7 @@ fun Skeleton(modifier: Modifier) {
  * line as its slide runs out. (Wide: the rail stands at the right edge. Phone: a strip under the card.)
  */
 @Composable
-private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Boolean, onOpen: (MetaPreview) -> Unit) {
+private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Boolean, onOpen: (MetaPreview) -> Unit, onArt: (String?) -> Unit) {
     val items by produceState<List<MetaPreview>>(emptyList(), rows.firstOrNull()?.addon?.url, rows.size) {
         val picked = ArrayList<MetaPreview>()
         for (r in rows.take(3)) {
@@ -240,19 +253,19 @@ private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Bool
     var index by remember { mutableIntStateOf(0) }
     // moves on by itself every 8 seconds; picking a title on the rail restarts the wait
     LaunchedEffect(index, items.size) { if (items.size > 1) { delay(8_000); index = (index + 1) % items.size } }
-    val h = if (wide) 660.dp else 700.dp
     var dx by remember { mutableStateOf(0f) }
     val swipe = rememberDraggableState { dx += it }
-    Box(Modifier.fillMaxWidth().height(h).draggable(swipe, Orientation.Horizontal, onDragStopped = {
+    Box(Modifier.fillMaxSize().draggable(swipe, Orientation.Horizontal, onDragStopped = {
         if (items.size > 1 && (dx > 60f || dx < -60f)) index = (index + if (dx < 0) 1 else items.size - 1) % items.size
         dx = 0f
     })) {
         val m = items.getOrNull(index)
         if (m == null) { Skeleton(Modifier.fillMaxSize()); return@Box }
+        LaunchedEffect(m) { onArt(m.background ?: m.poster) }
         Crossfade(m, animationSpec = tween(750)) { cur ->
-            Box(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onOpen(cur) }) {
-                Img(cur.background ?: cur.poster, Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to K.bg)))
+            Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0.62f to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) }.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onOpen(cur) }) {
+                AsyncImage(model = cur.background ?: cur.poster, contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0x99000000))))
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x80000000), 0.22f to Color.Transparent)))
                 if (wide) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xCC000000), 0.6f to Color.Transparent)))
             }
@@ -261,7 +274,7 @@ private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Bool
         // the info card
         Column(
             Modifier.align(if (wide) Alignment.BottomStart else Alignment.BottomCenter)
-                .padding(start = if (wide) 32.dp else 14.dp, end = if (wide) 0.dp else 14.dp, bottom = if (wide) 40.dp else 156.dp)
+                .padding(start = if (wide) 32.dp else 14.dp, end = if (wide) 0.dp else 14.dp, bottom = if (wide) 48.dp else 36.dp)
                 .then(if (wide) Modifier.width(520.dp) else Modifier.fillMaxWidth())
                 .padding(8.dp),
         ) {
@@ -286,14 +299,11 @@ private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Bool
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            }
         }
 
         // the rail
         if (items.size > 1) {
-            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = if (wide) 18.dp else 130.dp), Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = if (wide) 28.dp else 14.dp), Arrangement.spacedBy(6.dp)) {
                 repeat(items.size) { i -> Box(Modifier.width(if (i == index) 18.dp else 6.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(if (i == index) 0.9f else 0.35f)).clickable { index = i }) }
             }
         }

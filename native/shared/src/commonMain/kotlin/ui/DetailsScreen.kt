@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import app.kinora.core.Clock
 import app.kinora.core.Hdr
 import app.kinora.core.Meta
@@ -51,6 +52,7 @@ import app.kinora.data.TmdbClient
  * Details, in Kinora's own layout: the artwork fills the screen, a glass sheet carries the title, the actions and three tabs
  * (Overview: story, facts, cast, trailers / Episodes / Sources: every source found, best first, pick one to play it).
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wide: Boolean, onBack: () -> Unit, openUrl: (String) -> Unit, onPlay: (PlayRequest) -> Unit) {
     val meta by produceState<Meta?>(null, preview.key) { value = repo.meta(preview.type, preview.id) }
@@ -84,41 +86,45 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
     fun episodeTitle(v: Video) = "${m.name}  S${v.season} E${v.episode}"
 
     Box(Modifier.fillMaxSize()) {
-        Img(m.background ?: m.poster, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x33000000), 0.30f to Color(0x99000000), 0.62f to K.bg)))
+        AsyncImage(model = m.background ?: m.poster, contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x22000000), 0.45f to Color(0x80000000), 0.95f to Color(0xF207080B))))
         if (wide) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xE6000000), 0.55f to Color.Transparent)))
 
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pad, end = pad, top = if (wide) 140.dp else 250.dp, bottom = 90.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pad, end = pad, top = if (wide) 300.dp else 300.dp, bottom = 90.dp)) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-                    if (wide) Img(m.poster, Modifier.width(210.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(18.dp)))
                     Column(Modifier.weight(1f)) {
-                        if (!m.logo.isNullOrBlank()) Img(m.logo, Modifier.height(if (wide) 110.dp else 92.dp).width(300.dp), ContentScale.Fit, plain = true)
+                        if (!m.logo.isNullOrBlank()) AsyncImage(model = m.logo, contentDescription = m.name, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, modifier = Modifier.height(if (wide) 130.dp else 96.dp).width(if (wide) 380.dp else 280.dp))
                         else Txt(m.name, T.display(), maxLines = 3)
                         Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Tag(if (m.type == "series") "Series" else "Film")
-                            (m.year ?: m.releaseInfo)?.let { Txt(it, T.body()) }
-                            m.runtime?.let { Txt(it, T.body(K.muted)) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             ImdbChip(m.imdbRating)
+                            Txt((listOfNotNull(m.year ?: m.releaseInfo, m.runtime) + m.genres.take(2)).joinToString("    "), T.small(K.text), maxLines = 1)
                         }
-                        if (m.genres.isNotEmpty()) { Spacer(Modifier.height(8.dp)); Txt(m.genres.take(4).joinToString("  ·  "), T.small()) }
+                        if (!m.description.isNullOrBlank()) Txt(m.description.orEmpty(), T.body(Color(0xD9F1EFEA)), Modifier.padding(top = 10.dp).then(if (wide) Modifier.width(520.dp) else Modifier), maxLines = 3)
                         Spacer(Modifier.height(18.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             val label = when {
                                 latest != null -> "Resume"
                                 isSeries && firstEp != null -> "Play S${firstEp.season} E${firstEp.episode}"
                                 else -> "Play"
                             }
-                            PrimaryButton(label, Modifier.weight(1f), icon = Ic.PLAY) {
+                            PrimaryButton(label, Modifier.width(if (wide) 180.dp else 170.dp), icon = Ic.PLAY) {
                                 when {
                                     latest != null -> onPlay(request(latest.videoId ?: m.id, if (latest.videoId != null && isSeries) ordered.firstOrNull { it.id == latest.videoId }?.let(::episodeTitle) ?: m.name else m.name, (latest.position * 1000).toLong()))
                                     firstEp != null -> onPlay(request(firstEp.id, episodeTitle(firstEp)))
                                     else -> onPlay(request(m.id, m.name))
                                 }
                             }
-                            GlassButton(if (saved) Ic.CHECK else Ic.BOOKMARK, { repo.toggleLibrary(m) }, tint = if (saved) K.accent else K.text)
-                            GlassButton(Ic.HEART, { repo.setReaction(m, if (loved) null else "love") }, tint = if (loved) Color(0xFFFF7A9C) else K.text)
+                            GlassButton(if (saved) Ic.CHECK else Ic.PLUS, { repo.toggleLibrary(m) }, size = 52.dp)
+                            val seenId = if (isSeries) sourceVideoId else m.id
+                            val seen = user.ew.containsKey(seenId)
+                            GlassButton(Ic.EYE, { repo.markEpisode(seenId, !seen) }, size = 52.dp, tint = if (seen) Color(0xFF7FB4FF) else K.text)
+                            for ((ic, r) in listOf(Ic.HEART to "love", Ic.LIKE to "like", Ic.DISLIKE to "dislike")) {
+                                val on = user.st[key] == r
+                                GlassButton(ic, { repo.setReaction(m, if (on) null else r) }, size = 52.dp, tint = if (on) Color(0xFFFF7A9C) else K.text)
+                            }
+                            GlassButton(Ic.LIST, { tab = "Sources" }, size = 52.dp)
                         }
                     }
                 }
@@ -163,15 +169,19 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
                 }
                 "Episodes" -> {
                     item {
-                        LazyRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionTitle("Seasons", Modifier.padding(top = 14.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(seasons) { s -> Chip("Season $s", s == activeSeason) { season = s } }
                         }
+                        LazyRow(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            items(meta?.episodes(activeSeason ?: 1).orEmpty(), key = { it.id }) { v ->
+                                val p = user.prog[v.id]?.let { ProgressEntry(v.id, it) }
+                                EpisodeRow(v, wide, watched = user.ew.containsKey(v.id), progress = p?.fraction ?: 0f,
+                                    onSources = { epPicked = v.id; tab = "Sources" }) { onPlay(request(v.id, episodeTitle(v), p?.let { (it.position * 1000).toLong() } ?: 0)) }
+                            }
+                        }
                     }
-                    items(meta?.episodes(activeSeason ?: 1).orEmpty(), key = { it.id }) { v ->
-                        val p = user.prog[v.id]?.let { ProgressEntry(v.id, it) }
-                        EpisodeRow(v, wide, watched = user.ew.containsKey(v.id), progress = p?.fraction ?: 0f,
-                            onSources = { epPicked = v.id; tab = "Sources" }) { onPlay(request(v.id, episodeTitle(v), p?.let { (it.position * 1000).toLong() } ?: 0)) }
-                    }
+                    item { CastRow(repo, m, meta) }
                 }
                 else -> item { SourcesTab(repo, prefs, m, sourceVideoId, ordered.firstOrNull { it.id == sourceVideoId }?.let { "Season ${it.season}, episode ${it.episode}" }, wide) { picked -> onPlay(request(sourceVideoId, ordered.firstOrNull { it.id == sourceVideoId }?.let(::episodeTitle) ?: m.name, 0, picked)) } }
             }
@@ -205,13 +215,13 @@ private fun CastRow(repo: KinoraRepository, m: MetaPreview, meta: Meta?) {
 
 @Composable
 private fun EpisodeRow(v: Video, wide: Boolean, watched: Boolean, progress: Float, onSources: () -> Unit, onPlay: () -> Unit) {
-    Pressable(Modifier.padding(top = 12.dp).fillMaxWidth(), lift = 1.01f, onClick = onPlay) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(K.RADIUS_CARD.dp)).background(Color(0x14FFFFFF)).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(if (wide) 200.dp else 128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
+    Pressable(Modifier.width(if (wide) 340.dp else 250.dp), lift = 1.01f, onClick = onPlay) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(K.RADIUS_CARD.dp)).background(Color(0x14FFFFFF)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
                 Img(v.thumbnail, Modifier.fillMaxSize())
                 if (progress > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x55FFFFFF))) { Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(K.accent)) }
             }
-            Column(Modifier.weight(1f)) {
+            Column {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Txt("E${v.episode}", T.tiny(K.accent))
                     if (watched) Icon(Ic.CHECK, K.accent, 14.dp)
