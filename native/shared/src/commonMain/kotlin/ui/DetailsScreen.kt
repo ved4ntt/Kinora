@@ -35,6 +35,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.clickable
 import app.kinora.core.Clock
 import app.kinora.core.Hdr
 import app.kinora.core.Meta
@@ -90,7 +92,11 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x22000000), 0.45f to Color(0x80000000), 0.95f to Color(0xF207080B))))
         if (wide) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xE6000000), 0.55f to Color.Transparent)))
 
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pad, end = pad, top = if (wide) 300.dp else 300.dp, bottom = 90.dp)) {
+        // the title's own artwork, blurred, takes over as you scroll
+        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (list.firstVisibleItemIndex > 0) 1f else (list.firstVisibleItemScrollOffset / 400f).coerceIn(0f, 1f) }.background(K.bg)) { Ambient(m.background ?: m.poster) }
+
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = pad, end = pad, top = if (wide) 300.dp else 300.dp, bottom = 90.dp)) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                     Column(Modifier.weight(1f)) {
@@ -196,11 +202,13 @@ private fun CastRow(repo: KinoraRepository, m: MetaPreview, meta: Meta?) {
     val photos by produceState<List<TmdbClient.Person>>(emptyList(), m.id) { value = repo.cast(m) }
     val people = if (photos.isNotEmpty()) photos else names.take(24).map { TmdbClient.Person(it, null, null) }
     if (people.isEmpty()) return
+    var picked by remember { mutableStateOf<TmdbClient.Person?>(null) }
+    picked?.let { p -> PersonDialog(repo, p) { picked = null } }
     Column(Modifier.padding(top = 28.dp)) {
         SectionTitle("Cast")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             items(people) { p ->
-                Column(Modifier.width(88.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.width(88.dp).clickable { picked = p }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(72.dp).clip(CircleShape).background(K.surfaceHi), contentAlignment = Alignment.Center) {
                         if (p.photo != null) Img(p.photo, Modifier.fillMaxSize()) else Txt(p.name.split(' ').take(2).mapNotNull { it.firstOrNull() }.joinToString(""), T.heading(K.muted))
                     }
@@ -209,6 +217,21 @@ private fun CastRow(repo: KinoraRepository, m: MetaPreview, meta: Meta?) {
                     if (p.role != null) Txt(p.role, T.tiny(), maxLines = 1)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PersonDialog(repo: KinoraRepository, p: TmdbClient.Person, onClose: () -> Unit) {
+    val bio by produceState("Loading ...", p.name) { value = repo.bio(p.name) }
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    androidx.compose.ui.window.Dialog(onClose) {
+        Column(Modifier.width(420.dp).clip(RoundedCornerShape(24.dp)).background(K.surfaceHi).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (p.photo != null) Img(p.photo, Modifier.size(110.dp).clip(CircleShape))
+            Txt(p.name, T.title())
+            p.role?.let { Txt("as $it", T.small()) }
+            Txt(bio, T.body(), maxLines = 10)
+            PrimaryButton("Wikipedia", Modifier.width(180.dp)) { uri.openUri("https://en.wikipedia.org/wiki/Special:Search?go=Go&search=" + p.name.replace(' ', '+')) }
         }
     }
 }

@@ -7,6 +7,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -151,15 +153,19 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 /** poster with a rating chip; on Windows the pointer reveals year and genre */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun PosterCard(m: MetaPreview, width: Dp, portrait: Boolean = false, onClick: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    val repo = LocalRepo.current
+    if (menu && repo != null) CardMenu(repo, m, onClick) { menu = false }
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
     val pressed by src.collectIsPressedAsState()
     val s by animateFloatAsState(if (pressed) 0.96f else if (hovered) 1.08f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
     val veil by animateFloatAsState(if (hovered) 1f else 0f)
     val width = if (portrait) width else width * 1.7f // landscape cards unless a poster is asked for
-    Column(Modifier.width(width).graphicsLayer { scaleX = s; scaleY = s }.hoverable(src).clickable(interactionSource = src, indication = null, onClick = onClick)) {
+    Column(Modifier.width(width).graphicsLayer { scaleX = s; scaleY = s }.hoverable(src).combinedClickable(interactionSource = src, indication = null, onLongClick = { menu = true }, onClick = onClick)) {
         Box(Modifier.width(width).aspectRatio(if (portrait) 2f / 3f else 16f / 9f).clip(RoundedCornerShape(K.RADIUS_CARD.dp))) {
             Img(if (portrait) m.poster ?: m.background else m.background ?: m.poster, Modifier.fillMaxSize())
             if (veil > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil }.background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xE6000000)))) {
@@ -254,3 +260,33 @@ fun WideCard(e: ProgressEntry, width: Dp, onClick: () -> Unit) {
 @Composable
 fun Empty(text: String, modifier: Modifier = Modifier) =
     Box(modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) { Txt(text, T.body(K.muted)) }
+
+val LocalRepo = androidx.compose.runtime.staticCompositionLocalOf<app.kinora.data.KinoraRepository?> { null }
+
+/** what holding a poster offers */
+@Composable
+private fun CardMenu(repo: app.kinora.data.KinoraRepository, m: MetaPreview, onOpen: () -> Unit, onClose: () -> Unit) {
+    val saved = repo.user.value.inLibrary(repo.libraryKey(m))
+    val seen = repo.user.value.ew.containsKey(m.id)
+    val options = listOf<Pair<String, () -> Unit>>(
+        "Details" to onOpen,
+        (if (saved) "Remove from your list" else "Add to your list") to { repo.toggleLibrary(m) },
+        (if (seen) "Mark as unwatched" else "Mark as watched") to { repo.markEpisode(m.id, !seen) },
+    )
+    androidx.compose.ui.window.Dialog(onClose) {
+        Column(Modifier.width(300.dp).clip(RoundedCornerShape(24.dp)).background(K.surfaceHi).padding(14.dp)) {
+            Txt(m.name, T.heading(), Modifier.padding(10.dp), maxLines = 1)
+            for ((label, act) in options) Txt(label, T.body(), Modifier.fillMaxWidth().clickable { onClose(); act() }.padding(12.dp))
+        }
+    }
+}
+
+/** artwork blurred into a soft backdrop */
+@Composable
+fun Ambient(url: String?, modifier: Modifier = Modifier) {
+    if (url != null) AsyncImage(
+        model = coil3.request.ImageRequest.Builder(coil3.compose.LocalPlatformContext.current).data(url).size(96, 54).build(),
+        contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.4f,
+        modifier = modifier.fillMaxSize().blur(64.dp),
+    )
+}

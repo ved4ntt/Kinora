@@ -46,7 +46,7 @@ fun KSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
     val c by animateColorAsState(if (on) K.accent else Color(0x33FFFFFF))
     Pressable(lift = 1f, onClick = { onChange(!on) }) {
         Box(Modifier.width(50.dp).height(30.dp).clip(RoundedCornerShape(100.dp)).background(c)) {
-            Box(Modifier.offset(x = x, y = 2.dp).size(26.dp).clip(CircleShape).background(Color.White))
+            Box(Modifier.offset(x = x, y = 2.dp).size(26.dp).clip(CircleShape).background(if (on) K.bg else Color.White))
         }
     }
 }

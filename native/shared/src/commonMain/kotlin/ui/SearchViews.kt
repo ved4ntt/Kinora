@@ -114,7 +114,9 @@ fun SearchRows(repo: KinoraRepository, query: String, wide: Boolean, onOpen: (Me
         if (list.isEmpty()) null else Triple(i, if (i !in main) refs[i].title else if (refs[i].catalog.type == "movie") "Movies" else "Series", list)
     }
     val pad = if (wide) 32.dp else 16.dp
-    LazyColumn(modifier.pointerInput(Unit) {}, contentPadding = PaddingValues(top = 18.dp, bottom = 150.dp)) {
+    Box(modifier.pointerInput(Unit) {}) {
+    Ambient(rows.firstOrNull()?.third?.firstOrNull()?.let { it.background ?: it.poster })
+    LazyColumn(contentPadding = PaddingValues(top = 18.dp, bottom = 150.dp)) {
         if (rows.isEmpty()) item { Txt(if (found.size < refs.size) "Searching ..." else "Nothing found for \"$q\"", T.body(K.muted), Modifier.padding(pad)) }
         items(rows, key = { it.first }) { (_, title, list) ->
             Column(Modifier.padding(bottom = 24.dp)) {
@@ -122,6 +124,7 @@ fun SearchRows(repo: KinoraRepository, query: String, wide: Boolean, onOpen: (Me
                 CardRow(list, pad) { PosterCard(it, if (wide) 150.dp else 112.dp, portrait = true) { onOpen(it) } }
             }
         }
+    }
     }
 }
 

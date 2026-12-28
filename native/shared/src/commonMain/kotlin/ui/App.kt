@@ -101,7 +101,7 @@ fun KinoraApp(svc: PlatformServices, deepLink: StateFlow<String?>) {
             stack.add(Route.Play(PlayRequest(p, e.videoId ?: e.id, e.name, (e.position * 1000).toLong())))
         }
 
-        CompositionLocalProvider(LocalHaze provides haze) {
+        CompositionLocalProvider(LocalHaze provides haze, LocalRepo provides repo) {
             BoxWithConstraints(Modifier.fillMaxSize().background(K.bg)) {
                 val wide = maxWidth >= 720.dp
                 val top = stack.last()

@@ -107,16 +107,17 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
     }
 
     var art by remember { mutableStateOf<String?>(null) }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
-    // the banner's artwork, blurred, sits behind every row
-    Crossfade(art, animationSpec = tween(900)) { url ->
+    // the blurred artwork starts where the banner ends and moves with it, so it never shows inside the banner
+    Crossfade(art, Modifier.graphicsLayer { translationY = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "spotlight" }?.let { (it.offset + it.size).toFloat() } ?: 0f }.drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to K.bg, 0.3f to Color.Transparent)) }, animationSpec = tween(900)) { url ->
         if (url != null) AsyncImage(
             model = ImageRequest.Builder(LocalPlatformContext.current).data(url).size(96, 54).build(),
             contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.42f,
             modifier = Modifier.fillMaxSize().blur(64.dp),
         )
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 150.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 150.dp)) {
         item(key = "spotlight") { Box(if (wide) Modifier.fillMaxWidth().fillParentMaxHeight(0.84f) else Modifier.fillMaxWidth().height(700.dp)) { Spotlight(repo, rows, wide, onOpen) { art = it } } }
         if (cont.isNotEmpty()) item(key = "continue") {
             Column(Modifier.padding(top = 10.dp, bottom = 26.dp)) {
@@ -263,9 +264,9 @@ private fun Spotlight(repo: KinoraRepository, rows: List<CatalogRef>, wide: Bool
         if (m == null) { Skeleton(Modifier.fillMaxSize()); return@Box }
         LaunchedEffect(m) { onArt(m.background ?: m.poster) }
         Crossfade(m, animationSpec = tween(750)) { cur ->
-            Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0.62f to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) }.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onOpen(cur) }) {
+            Box(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { onOpen(cur) }) {
                 AsyncImage(model = cur.background ?: cur.poster, contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0x99000000))))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to K.bg)))
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x80000000), 0.22f to Color.Transparent)))
                 if (wide) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xCC000000), 0.6f to Color.Transparent)))
             }

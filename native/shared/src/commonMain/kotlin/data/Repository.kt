@@ -315,6 +315,13 @@ class KinoraRepository(private val svc: PlatformServices, val supabase: Supabase
         } catch (e: Exception) { /* keep the last known value */ }
     }
 
+    /** short biography from Wikipedia */
+    suspend fun bio(name: String): String {
+        val r = try { t.request("GET", "https://en.wikipedia.org/api/rest_v1/page/summary/" + name.trim().replace(" ", "_"), emptyMap(), null, 8_000) } catch (e: Exception) { null }
+        val j = if (r != null && r.ok) Json.parseOrNull(r.body) else null
+        return j.at("extract").str()?.takeIf { j.at("type").str() != "disambiguation" } ?: "No biography found."
+    }
+
     fun libraryKey(m: MetaPreview) = m.type + m.id
 
     fun toggleLibrary(m: MetaPreview) {
