@@ -159,7 +159,7 @@ private fun Skip(ic: Ic, onClick: () -> Unit) {
 
 /** thin bar, a tick as the playhead, elapsed time travelling under it */
 @Composable
-private fun TvSeekBar(position: Long, duration: Long, buffered: Long, marks: List<Long>, onSeek: (Long) -> Unit) {
+fun TvSeekBar(position: Long, duration: Long, buffered: Long, marks: List<Long>, onSeek: (Long) -> Unit, labels: Boolean = true) {
     var drag by remember { mutableStateOf<Float?>(null) }
     val frac = drag ?: if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val buf = if (duration > 0) (buffered.toFloat() / duration).coerceIn(0f, 1f) else 0f
@@ -186,8 +186,7 @@ private fun TvSeekBar(position: Long, duration: Long, buffered: Long, marks: Lis
             if (duration > 0) for (m in marks) if (m > 0 && m < duration) drawRect(Color(0xB3000000), Offset(size.width * m / duration, y), Size(2.dp.toPx(), h))
             drawRect(Color.White, Offset(size.width * frac - 1.dp.toPx(), y - 3.dp.toPx()), Size(2.dp.toPx(), h + 6.dp.toPx()))
         }
-        Box(Modifier.fillMaxWidth()) {
-            Txt(Clock.clock(shown / 1000), T.small(Color.White), Modifier.align(BiasAlignment((frac * 2 - 1).coerceAtMost(0.75f), -1f)))
+        if (labels) Box(Modifier.fillMaxWidth()) {            Txt(Clock.clock(shown / 1000), T.small(Color.White), Modifier.align(BiasAlignment((frac * 2 - 1).coerceAtMost(0.75f), -1f)))
             if (duration > 0) Txt("-" + Clock.clock((duration - shown) / 1000), T.small(Color.White), Modifier.align(Alignment.TopEnd))
         }
     }

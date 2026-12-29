@@ -120,7 +120,7 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
         )
     }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 150.dp)) {
-        item(key = "spotlight") { Box(if (wide) Modifier.fillMaxWidth().fillParentMaxHeight(0.84f) else Modifier.fillMaxWidth().height(700.dp)) { Spotlight(repo, rows, wide, onOpen) { art = it } } }
+        item(key = "spotlight") { Box(if (wide) Modifier.fillMaxWidth().fillParentMaxHeight(0.84f) else Modifier.fillMaxWidth().height(700.dp)) { Spotlight(repo, rows, wide, onOpen) { art = it; bannerArt = it } } }
         if (cont.isNotEmpty() && "continue" !in hidden) item(key = "continue") {
             Column(Modifier.padding(top = 10.dp, bottom = 26.dp)) {
                 SectionTitle("Continue watching", Modifier.padding(start = pad))
@@ -147,7 +147,7 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
                 CardRow(saved, pad) { PosterCard(it, posterW) { onOpen(it) } }
             }
         }
-        items(rows.filter { platformOf(it) == null && repo.rowKey(it) !in hidden }, key = { it.addon.url + "|" + it.catalog.type + "|" + it.catalog.id }) { ref -> CatalogRow(repo, ref, pad, posterW, onOpen) }
+        items(mainRows(rows).filter { repo.rowKey(it) !in hidden }, key = { it.addon.url + "|" + it.catalog.type + "|" + it.catalog.id }) { ref -> CatalogRow(repo, ref, pad, posterW, onOpen) }
         if (rows.isEmpty()) item { Empty("Loading your sources ...", Modifier.height(240.dp)) }
     }
     }
@@ -234,6 +234,9 @@ private val SERVICES = listOf(
     "Crunchyroll" to "crunchyroll|\\bcru\\b", "SonyLIV" to "sony ?liv", "ZEE5" to "\\bzee5?\\b", "MUBI" to "mubi|\\bmbi\\b",
     "Discovery+" to "discovery|\\bdpe\\b", "Viki" to "\\bviki?\\b", "MagellanTV" to "magellan|\\bmgl\\b", "CuriosityStream" to "curiosity|\\bcts\\b",
 ).map { it.first to Regex(it.second) }
+
+/** the rows Home lists itself: at most a dozen per add-on, so one big catalog pack cannot swamp the page */
+fun mainRows(rows: List<CatalogRef>) = rows.filter { platformOf(it) == null }.groupBy { it.addon.url }.values.flatMap { it.take(12) }
 
 fun platformOf(ref: CatalogRef): String? {
     val text = (ref.catalog.id + " " + ref.catalog.name).lowercase().replace('_', ' ').replace('.', ' ').replace('-', ' ')

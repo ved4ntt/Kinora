@@ -7,4 +7,4 @@ import androidx.compose.ui.Modifier
 actual val canPlayTrailer: Boolean = false
 
 @Composable
-actual fun TrailerPlayer(youtubeId: String, modifier: Modifier) {}
+actual fun TrailerPlayer(youtubeId: String, modifier: Modifier, muted: Boolean, background: Boolean) {}

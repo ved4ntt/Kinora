@@ -98,16 +98,16 @@ fun SettingsScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, 
     var link by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var editName by remember(name) { mutableStateOf(name) }
-    var cat by remember { mutableStateOf("Account") }
+    var cat by remember { mutableStateOf<String?>(null) } // null: the list of categories
+    app.kinora.data.PlatformBackHandler(enabled = cat != null) { cat = null }
     val pad = if (wide) 40.dp else 18.dp
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pad, end = pad, top = if (wide) 96.dp else 58.dp, bottom = 150.dp)) {
-        item { Txt("Settings", T.display(), Modifier.padding(bottom = 20.dp)) }
         item {
-            val cats = listOf("Account", "Home", "Playback", "Subtitles", "Add-ons", "Player", "About")
-            androidx.compose.foundation.lazy.LazyRow(Modifier.padding(bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(cats.size) { i -> Chip(cats[i], cats[i] == cat) { cat = cats[i] } }
-            }
+            Pressable(lift = 1f, onClick = { cat = null }) { Txt(if (cat == null) "Settings" else "\u2039  $cat", T.display(), Modifier.padding(bottom = 20.dp)) }
+        }
+        if (cat == null) items(CATEGORIES.size) { g ->
+            Group("") { for ((title, sub, ic) in CATEGORIES[g]) CategoryRow(title, sub, ic) { cat = title } }
         }
         if (cat == "Account") item {
             Group("ACCOUNT") {
@@ -196,16 +196,36 @@ fun SettingsScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, 
     }
 }
 
+private val CATEGORIES = listOf(
+    listOf(Triple("Account", "Name and sync", Ic.SETTINGS)),
+    listOf(Triple("Home", "Rows and poster size", Ic.HOME), Triple("Add-ons", "Sources and discovery", Ic.COMPASS)),
+    listOf(Triple("Playback", "Quality and auto-play", Ic.PLAY), Triple("Subtitles", "Size, colour and position", Ic.CHAPTERS), Triple("Player", "Controls while watching", Ic.TV)),
+    listOf(Triple("About", "Version, updates and licences", Ic.INFO)),
+)
+
+@Composable
+private fun CategoryRow(title: String, sub: String, ic: Ic, onClick: () -> Unit) {
+    Pressable(Modifier.fillMaxWidth(), lift = 1.01f, onClick = onClick) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x1FFFFFFF)), contentAlignment = Alignment.Center) { Icon(ic, K.text, 20.dp) }
+            Column(Modifier.padding(start = 16.dp)) {
+                Txt(title, T.heading())
+                Txt(sub, T.small())
+            }
+        }
+    }
+}
+
 /** which rows Home shows, and how big its posters are */
 @Composable
 private fun HomeSettings(repo: KinoraRepository) {
     val hidden by repo.hiddenRows.collectAsState()
     val scale by repo.posterScale.collectAsState()
     val rows = listOf("continue" to "Continue watching", "services" to "Streaming", "later" to "Watch later", "mylist" to "Your list") +
-        repo.homeRows().filter { platformOf(it) == null }.map { repo.rowKey(it) to it.title }
+        mainRows(repo.homeRows()).map { repo.rowKey(it) to it.title }
     Group("HOME") {
         SettingRow("Poster size") {
-            Choice(listOf("Small" to 85, "Medium" to 100, "Large" to 120), kotlin.math.round(scale * 100).toInt()) { repo.setPosterScale(it / 100f) }
+            Choice(listOf("Small" to 100, "Medium" to 120), kotlin.math.round(scale * 100).toInt()) { repo.setPosterScale(it / 100f) }
         }
         for ((key, title) in rows) SettingRow(title) { KSwitch(key !in hidden) { repo.showRow(key, it) } }
     }

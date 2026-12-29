@@ -118,6 +118,14 @@ fun LibraryScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -
     }
     Column(Modifier.fillMaxSize().padding(top = if (wide) 92.dp else 54.dp)) {
         Txt("Library", T.display(), Modifier.padding(horizontal = pad, vertical = 8.dp))
+        val later by repo.later.collectAsState()
+        if (later.isNotEmpty()) {
+            SectionTitle("Watch later", Modifier.padding(start = pad))
+            LazyRow(contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(later, key = { it.key }) { PosterCard(it, if (wide) 150.dp else 112.dp, portrait = true) { onOpen(it) } }
+            }
+            SectionTitle("Saved", Modifier.padding(start = pad, top = 12.dp))
+        }
         if (items.isEmpty()) Empty("Titles you save show up here, on every device.")
         else LazyVerticalGrid(
             GridCells.Adaptive(if (wide) 202.dp else 151.dp), contentPadding = PaddingValues(start = pad, end = pad, top = 18.dp, bottom = 150.dp),

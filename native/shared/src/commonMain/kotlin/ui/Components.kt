@@ -271,8 +271,9 @@ private fun CardMenu(repo: app.kinora.data.KinoraRepository, m: MetaPreview, onO
     val options = listOf<Pair<String, () -> Unit>>(
         "Details" to onOpen,
         (if (saved) "Remove from your list" else "Add to your list") to { repo.toggleLibrary(m) },
+        (if (repo.later.value.any { it.key == m.key }) "Remove from Watch later" else "Watch later") to { repo.toggleLater(m) },
         (if (seen) "Mark as unwatched" else "Mark as watched") to { repo.markEpisode(m.id, !seen) },
-    ).filterIndexed { i, _ -> i < 2 || m.type != "series" }
+    ).filterIndexed { i, _ -> i < 3 || m.type != "series" }
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
         Column(Modifier.width(300.dp).clip(RoundedCornerShape(24.dp)).background(K.surfaceHi).padding(14.dp)) {
             Txt(m.name, T.heading(), Modifier.padding(10.dp), maxLines = 1)
@@ -281,12 +282,15 @@ private fun CardMenu(repo: app.kinora.data.KinoraRepository, m: MetaPreview, onO
     }
 }
 
+/** the artwork on the Home banner, so search can sit on the same backdrop */
+var bannerArt by mutableStateOf<String?>(null)
+
 /** artwork blurred into a soft backdrop */
 @Composable
-fun Ambient(url: String?, modifier: Modifier = Modifier) {
+fun Ambient(url: String?, modifier: Modifier = Modifier, alpha: Float = 0.4f) {
     if (url != null) AsyncImage(
         model = coil3.request.ImageRequest.Builder(coil3.compose.LocalPlatformContext.current).data(url).size(96, 54).build(),
-        contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.4f,
+        contentDescription = null, contentScale = ContentScale.Crop, alpha = alpha,
         modifier = modifier.fillMaxSize().blur(64.dp),
     )
 }

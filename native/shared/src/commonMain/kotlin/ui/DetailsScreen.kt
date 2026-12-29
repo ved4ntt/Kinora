@@ -74,6 +74,7 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
     var epPicked by remember(meta) { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(false) }
     var trailer by remember { mutableStateOf<String?>(null) }
+    var muted by remember { mutableStateOf(true) }
     val seasons = meta?.seasons.orEmpty()
     val activeSeason = season ?: latest?.videoId?.let { v -> meta?.videos?.firstOrNull { it.id == v }?.season } ?: seasons.firstOrNull()
     val ordered = remember(meta) { meta?.videos?.filter { (it.season ?: 0) > 0 }?.sortedWith(compareBy({ it.season }, { it.episode })).orEmpty() }
@@ -91,12 +92,15 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
 
     Box(Modifier.fillMaxSize()) {
         AsyncImage(model = m.background ?: m.poster, contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
+        // the first trailer plays over the artwork (Android), silent until the speaker is tapped
+        val hero = if (canPlayTrailer && trailer == null) meta?.trailers?.firstOrNull()?.source else null
+        if (hero != null) TrailerPlayer(hero, Modifier.fillMaxWidth().height(340.dp), muted = muted, background = true)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x22000000), 0.45f to Color(0x80000000), 0.95f to Color(0xF207080B))))
         if (wide) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xE6000000), 0.55f to Color.Transparent)))
 
         // sharp at the top, melting into the title's own blurred artwork
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
-        Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0.3f to Color.Transparent, 0.85f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) }.background(K.bg)) { Ambient(m.background ?: m.poster) }
+        Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0.3f to Color.Transparent, 0.85f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) }.background(K.bg)) { Ambient(m.background ?: m.poster, alpha = 0.75f) }
 
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = pad, end = pad, top = if (wide) 300.dp else 300.dp, bottom = 90.dp)) {
             item {
@@ -117,21 +121,25 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
                                 isSeries && firstEp != null -> "Play S${firstEp.season} E${firstEp.episode}"
                                 else -> "Play"
                             }
-                            PrimaryButton(label, Modifier.width(if (wide) 180.dp else 170.dp), icon = Ic.PLAY) {
+                            var open by remember { mutableStateOf(false) }
+                            val start: () -> Unit = {
                                 when {
                                     latest != null -> onPlay(request(latest.videoId ?: m.id, if (latest.videoId != null && isSeries) ordered.firstOrNull { it.id == latest.videoId }?.let(::episodeTitle) ?: m.name else m.name, (latest.position * 1000).toLong()))
                                     firstEp != null -> onPlay(request(firstEp.id, episodeTitle(firstEp)))
                                     else -> onPlay(request(m.id, m.name))
                                 }
                             }
+                            // opening the dots shrinks Play to its icon and lays out every action
+                            if (!open) PrimaryButton(label, Modifier.width(if (wide) 180.dp else 170.dp), icon = Ic.PLAY) { start() }
+                            else Pressable(onClick = start) { Box(Modifier.size(52.dp).clip(CircleShape).background(K.text), contentAlignment = Alignment.Center) { Icon(Ic.PLAY, K.bg, 20.dp) } }
+                            if (open) {
                             GlassButton(if (saved) Ic.CHECK else Ic.PLUS, { repo.toggleLibrary(m) }, size = 52.dp)
                             val later by repo.later.collectAsState()
                             GlassButton(Ic.LATER, { repo.toggleLater(m) }, size = 52.dp, tint = if (later.any { it.key == m.key }) Color(0xFF7FB4FF) else K.text)
                             val seenId = if (isSeries) sourceVideoId else m.id
                             val seen = user.ew.containsKey(seenId)
                             GlassButton(Ic.EYE, { repo.markEpisode(seenId, !seen) }, size = 52.dp, tint = if (seen) Color(0xFF7FB4FF) else K.text)
-                            // one button for love, like and dislike: tapping it opens the three
-                            var open by remember { mutableStateOf(false) }
+                            }
                             val options = listOf(Ic.HEART to "love", Ic.LIKE to "like", Ic.DISLIKE to "dislike")
                             val mine = options.firstOrNull { user.st[key] == it.second }
                             // three dots that open out into love, like and dislike
@@ -181,15 +189,7 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
                         }
                     }
                     item { CastRow(repo, m, meta) }
-                    val trailers = meta?.trailers.orEmpty()
-                    if (trailers.isNotEmpty()) item {
-                        Column(Modifier.padding(top = 26.dp)) {
-                            SectionTitle("Trailers")
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                items(trailers) { t -> GlassTextButton(t.type, icon = Ic.PLAY) { if (canPlayTrailer) trailer = t.source else openUrl("https://www.youtube.com/watch?v=${t.source}") } }
-                            }
-                        }
-                    }
+                    item { Trailers(meta) { if (canPlayTrailer) trailer = it else openUrl("https://www.youtube.com/watch?v=$it") } }
                 }
                 "Episodes" -> {
                     item {
@@ -205,6 +205,7 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
                         }
                     }
                     item { CastRow(repo, m, meta) }
+                    item { Trailers(meta) { if (canPlayTrailer) trailer = it else openUrl("https://www.youtube.com/watch?v=$it") } }
                     item { ShowDetails(m, meta, wide) }
                 }
                 else -> item { SourcesTab(repo, prefs, m, sourceVideoId, ordered.firstOrNull { it.id == sourceVideoId }?.let { "Season ${it.season}, episode ${it.episode}" }, wide) { picked -> onPlay(request(sourceVideoId, ordered.firstOrNull { it.id == sourceVideoId }?.let(::episodeTitle) ?: m.name, 0, picked)) } }
@@ -225,7 +226,28 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
             }
         }
         GlassButton(Ic.BACK, onBack, Modifier.padding(start = if (wide) 24.dp else 14.dp, top = barTop))
+        if (!scrolled && hero != null) GlassButton(if (muted) Ic.TRAILER_OFF else Ic.TRAILER_ON, { muted = !muted }, Modifier.align(Alignment.TopEnd).padding(end = if (wide) 24.dp else 14.dp, top = barTop))
         if (scrolled) GlassButton(if (saved) Ic.CHECK else Ic.PLUS, { repo.toggleLibrary(m) }, Modifier.align(Alignment.TopEnd).padding(end = if (wide) 24.dp else 14.dp, top = barTop))
+    }
+}
+
+/** trailer cards with their YouTube pictures */
+@Composable
+private fun Trailers(meta: Meta?, onPick: (String) -> Unit) {
+    val trailers = meta?.trailers.orEmpty()
+    if (trailers.isEmpty()) return
+    Column(Modifier.padding(top = 26.dp)) {
+        SectionTitle("Trailers")
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(trailers) { t ->
+                Pressable(Modifier.width(230.dp), onClick = { onPick(t.source) }) {
+                    Column {
+                        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))) { Img("https://img.youtube.com/vi/${t.source}/hqdefault.jpg", Modifier.fillMaxSize()) }
+                        Txt(t.type, T.small(K.text), Modifier.padding(top = 8.dp), maxLines = 1)
+                    }
+                }
+            }
+        }
     }
 }
 

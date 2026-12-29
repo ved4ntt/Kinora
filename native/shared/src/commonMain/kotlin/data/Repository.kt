@@ -43,6 +43,7 @@ object BuiltIns {
         Entry(KinoraConfig.XPERIENCE_MANIFEST, private = true),
         Entry("https://94c8cb9f702d-tmdb-addon.baby-beamup.club/manifest.json"),
         Entry("https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/manifest.json"),
+        Entry("https://scplus.duckdns.org/c.edc63ee443b41dbf2d2b31473d9f71b3075235f3/manifest.json"),
         Entry("https://opensubtitles-v3.strem.io/manifest.json"),
     )
 }
@@ -74,7 +75,7 @@ class KinoraRepository(private val svc: PlatformServices, val supabase: Supabase
 
     /** Settings > Home: rows switched off, and how big posters are */
     val hiddenRows = MutableStateFlow(store.get("hiddenRows").orEmpty().split('\n').filter { it.isNotEmpty() }.toSet())
-    val posterScale = MutableStateFlow(store.get("posterScale")?.toFloatOrNull() ?: 1f)
+    val posterScale = MutableStateFlow(store.get("posterScale")?.toFloatOrNull()?.coerceAtLeast(1f) ?: 1f)
 
     fun rowKey(ref: CatalogRef) = ref.addon.url + "|" + ref.catalog.type + "|" + ref.catalog.id
 

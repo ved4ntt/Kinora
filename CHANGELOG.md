@@ -17,6 +17,9 @@
 - Geist fonts, once `add-geist.ps1` has been run
 - Watch later, and trailers that play inside the Android app
 - Settings > Home: show or hide each row, and choose the poster size
+- Settings open as a list of categories; search shares the banner's backdrop
+- Banner trailer with a speaker button (Android), trailer cards, and the three dots open every action
+- Streaming Catalogs Plus add-on; Watch later in Library
 
 ## Kinora, Phase 5
 
