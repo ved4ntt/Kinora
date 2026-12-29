@@ -116,7 +116,7 @@ fun SearchRows(repo: KinoraRepository, query: String, wide: Boolean, onOpen: (Me
     val pad = if (wide) 32.dp else 16.dp
     Box(modifier.pointerInput(Unit) {}) {
     Ambient(rows.firstOrNull()?.third?.firstOrNull()?.let { it.background ?: it.poster })
-    LazyColumn(contentPadding = PaddingValues(top = 18.dp, bottom = 150.dp)) {
+    LazyColumn(contentPadding = PaddingValues(top = if (wide) 94.dp else 18.dp, bottom = 150.dp)) {
         if (rows.isEmpty()) item { Txt(if (found.size < refs.size) "Searching ..." else "Nothing found for \"$q\"", T.body(K.muted), Modifier.padding(pad)) }
         items(rows, key = { it.first }) { (_, title, list) ->
             Column(Modifier.padding(bottom = 24.dp)) {

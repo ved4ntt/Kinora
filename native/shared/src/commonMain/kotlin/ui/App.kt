@@ -113,7 +113,8 @@ fun KinoraApp(svc: PlatformServices, deepLink: StateFlow<String?>) {
                         contentKey = { r -> if (r is Route.TabRoute) r.tab else r },
                     ) { r ->
                         when (r) {
-                            is Route.TabRoute -> when (r.tab) {
+                            // on wide screens search replaces the page, so only one backdrop is ever on screen
+                            is Route.TabRoute -> if (wide && query.trim().length >= 2) SearchRows(repo, query, true, ::open, Modifier.fillMaxSize().background(K.bg)) else when (r.tab) {
                                 Tab.Home -> HomeScreen(repo, wide, ::open, ::resume)
                                 Tab.Explore -> ExploreScreen(repo, wide, ::open)
                                 Tab.Live -> LiveScreen(repo, wide) { stack.add(Route.Play(it)) }
@@ -130,8 +131,6 @@ fun KinoraApp(svc: PlatformServices, deepLink: StateFlow<String?>) {
                     val select: (Tab) -> Unit = { t -> query = ""; stack.clear(); stack.add(Route.TabRoute(t)) }
                     if (wide) {
                         TopDock(top.tab, name, query, { query = it }, select, Modifier.align(Alignment.TopCenter))
-                        // Windows: search is a bar in the dock; the results open under it as you type, best matches first
-                        if (query.trim().length >= 2) SearchRows(repo, query, true, { m -> query = ""; open(m) }, Modifier.padding(top = 76.dp).fillMaxSize().background(K.bg))
                     } else BottomDock(top.tab, name, select, Modifier.align(Alignment.BottomCenter))
                 }
 

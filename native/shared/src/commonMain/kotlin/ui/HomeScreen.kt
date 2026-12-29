@@ -86,7 +86,9 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
         }.take(20)
     }
     val pad = if (wide) 32.dp else 16.dp
-    val posterW = if (wide) 146.dp else 118.dp
+    val hidden by repo.hiddenRows.collectAsState()
+    val scale by repo.posterScale.collectAsState()
+    val posterW = (if (wide) 146.dp else 118.dp) * scale
 
     // catalogs that belong to a streaming service sit behind its tile instead of filling Home
     val services = remember(rows) { rows.filter { platformOf(it) != null }.groupBy { platformOf(it).orEmpty() } }
@@ -119,26 +121,33 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
     }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 150.dp)) {
         item(key = "spotlight") { Box(if (wide) Modifier.fillMaxWidth().fillParentMaxHeight(0.84f) else Modifier.fillMaxWidth().height(700.dp)) { Spotlight(repo, rows, wide, onOpen) { art = it } } }
-        if (cont.isNotEmpty()) item(key = "continue") {
+        if (cont.isNotEmpty() && "continue" !in hidden) item(key = "continue") {
             Column(Modifier.padding(top = 10.dp, bottom = 26.dp)) {
                 SectionTitle("Continue watching", Modifier.padding(start = pad))
                 CardRow(cont, pad) { WideCard(it, if (wide) 308.dp else 250.dp) { onResume(it) } }
             }
         }
-        if (services.isNotEmpty()) item(key = "services") {
+        if (services.isNotEmpty() && "services" !in hidden) item(key = "services") {
             // the one row that stands out: bigger tiles on a soft accent glow, most popular first
             Column(Modifier.padding(bottom = 30.dp).padding(vertical = 16.dp)) {
                 SectionTitle("Streaming", Modifier.padding(start = pad))
                 CardRow(services.keys.sortedBy { POPULAR.indexOf(it).let { i -> if (i < 0) 99 else i } }, pad) { name -> ServiceTile(name, if (wide) 272.dp else 196.dp) { service = name } }
             }
         }
-        if (saved.isNotEmpty()) item(key = "mylist") {
+        item(key = "later") {
+            val later by repo.later.collectAsState()
+            if (later.isNotEmpty() && "later" !in hidden) Column(Modifier.padding(bottom = 26.dp)) {
+                SectionTitle("Watch later", Modifier.padding(start = pad))
+                CardRow(later, pad) { PosterCard(it, posterW) { onOpen(it) } }
+            }
+        }
+        if (saved.isNotEmpty() && "mylist" !in hidden) item(key = "mylist") {
             Column(Modifier.padding(bottom = 26.dp)) {
                 SectionTitle("Your list", Modifier.padding(start = pad))
                 CardRow(saved, pad) { PosterCard(it, posterW) { onOpen(it) } }
             }
         }
-        items(rows.filter { platformOf(it) == null }, key = { it.addon.url + "|" + it.catalog.type + "|" + it.catalog.id }) { ref -> CatalogRow(repo, ref, pad, posterW, onOpen) }
+        items(rows.filter { platformOf(it) == null && repo.rowKey(it) !in hidden }, key = { it.addon.url + "|" + it.catalog.type + "|" + it.catalog.id }) { ref -> CatalogRow(repo, ref, pad, posterW, onOpen) }
         if (rows.isEmpty()) item { Empty("Loading your sources ...", Modifier.height(240.dp)) }
     }
     }
@@ -226,7 +235,7 @@ private val SERVICES = listOf(
     "Discovery+" to "discovery|\\bdpe\\b", "Viki" to "\\bviki?\\b", "MagellanTV" to "magellan|\\bmgl\\b", "CuriosityStream" to "curiosity|\\bcts\\b",
 ).map { it.first to Regex(it.second) }
 
-private fun platformOf(ref: CatalogRef): String? {
+fun platformOf(ref: CatalogRef): String? {
     val text = (ref.catalog.id + " " + ref.catalog.name).lowercase().replace('_', ' ').replace('.', ' ').replace('-', ' ')
     return SERVICES.firstOrNull { it.second.containsMatchIn(text) }?.first
 }

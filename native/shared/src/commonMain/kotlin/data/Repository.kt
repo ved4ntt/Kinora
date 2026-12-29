@@ -64,6 +64,30 @@ class KinoraRepository(private val svc: PlatformServices, val supabase: Supabase
     val profileName = MutableStateFlow(store.get("name").orEmpty())
     val avatar = MutableStateFlow(store.get("avatar")?.toIntOrNull() ?: 0)
 
+    /** watch later: kept on this device, newest first */
+    val later = MutableStateFlow(store.get("later").orEmpty().split('\n').mapNotNull { l -> l.split('\t').takeIf { it.size == 4 }?.let { MetaPreview(it[1], it[0], it[2], poster = it[3].ifEmpty { null }) } })
+
+    fun toggleLater(m: MetaPreview) {
+        later.value = if (later.value.any { it.key == m.key }) later.value.filter { it.key != m.key } else listOf(m) + later.value
+        store.put("later", later.value.joinToString("\n") { "${it.type}\t${it.id}\t${it.name}\t${it.poster.orEmpty()}" })
+    }
+
+    /** Settings > Home: rows switched off, and how big posters are */
+    val hiddenRows = MutableStateFlow(store.get("hiddenRows").orEmpty().split('\n').filter { it.isNotEmpty() }.toSet())
+    val posterScale = MutableStateFlow(store.get("posterScale")?.toFloatOrNull() ?: 1f)
+
+    fun rowKey(ref: CatalogRef) = ref.addon.url + "|" + ref.catalog.type + "|" + ref.catalog.id
+
+    fun showRow(key: String, show: Boolean) {
+        hiddenRows.value = if (show) hiddenRows.value - key else hiddenRows.value + key
+        store.put("hiddenRows", hiddenRows.value.joinToString("\n"))
+    }
+
+    fun setPosterScale(v: Float) {
+        posterScale.value = v
+        store.put("posterScale", v.toString())
+    }
+
     private val catalogCache = HashMap<String, Pair<Long, List<MetaPreview>>>()
     private val metaCache = HashMap<String, Meta>()
 

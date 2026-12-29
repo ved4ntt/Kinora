@@ -1,3 +1,23 @@
+## Kinora, Phase 6
+
+**Search and Home**
+- Results in Movies, Series and add-on rows, as posters; on Windows a full page
+- Row arrows open the whole row
+- Banner dots, a taller Windows banner and blurred artwork behind the rows
+
+**Details**
+- Big logo, watched button and a three-dot menu for love, like and dislike
+- Large episode cards, Show Details list and a top bar while scrolling
+- Cast pop-up with details from TMDB; the Sources tab is gone
+
+**Dock, settings and type**
+- Glass shine on the dock; the highlight follows the mouse, or a sliding finger on phones
+- Settings in categories, with subtitle settings
+- Hold a poster for quick actions
+- Geist fonts, once `add-geist.ps1` has been run
+- Watch later, and trailers that play inside the Android app
+- Settings > Home: show or hide each row, and choose the poster size
+
 ## Kinora, Phase 5
 
 **Latest fixes**

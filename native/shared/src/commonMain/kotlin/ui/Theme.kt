@@ -10,10 +10,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import app.kinora.res.Res
-import app.kinora.res.manrope_bold
-import app.kinora.res.manrope_medium
-import app.kinora.res.manrope_regular
-import app.kinora.res.manrope_semibold
+import app.kinora.res.geist_bold
+import app.kinora.res.geist_medium
+import app.kinora.res.geist_mono
+import app.kinora.res.geist_regular
+import app.kinora.res.geist_semibold
 import org.jetbrains.compose.resources.Font as ResFont
 
 /** Kinora's design tokens. Same language as the website: near-black canvas, soft glass, one calm teal accent, white pill buttons. */
@@ -38,10 +39,10 @@ private val LocalFamily = compositionLocalOf<FontFamily> { FontFamily.SansSerif 
 @Composable
 fun KinoraTheme(content: @Composable () -> Unit) {
     val family = FontFamily(
-        ResFont(Res.font.manrope_regular, FontWeight.Normal),
-        ResFont(Res.font.manrope_medium, FontWeight.Medium),
-        ResFont(Res.font.manrope_semibold, FontWeight.SemiBold),
-        ResFont(Res.font.manrope_bold, FontWeight.Bold),
+        ResFont(Res.font.geist_regular, FontWeight.Normal),
+        ResFont(Res.font.geist_medium, FontWeight.Medium),
+        ResFont(Res.font.geist_semibold, FontWeight.SemiBold),
+        ResFont(Res.font.geist_bold, FontWeight.Bold),
     )
     CompositionLocalProvider(LocalFamily provides family, content = content)
 }
@@ -51,13 +52,14 @@ object T {
     private fun s(size: Int, weight: FontWeight, color: Color, line: Int = 0, spacing: Float = 0f): TextStyle =
         TextStyle(fontFamily = LocalFamily.current, fontSize = size.sp, fontWeight = weight, color = color, lineHeight = if (line > 0) line.sp else TextStyle.Default.lineHeight, letterSpacing = spacing.sp)
 
-    @Composable fun display(color: Color = K.text) = s(34, FontWeight.Bold, color, 38, -0.6f)
-    @Composable fun title(color: Color = K.text) = s(22, FontWeight.Bold, color, 28, -0.3f)
-    @Composable fun heading(color: Color = K.text) = s(17, FontWeight.SemiBold, color, 22)
-    @Composable fun body(color: Color = K.text) = s(14, FontWeight.Medium, color, 21)
-    @Composable fun small(color: Color = K.muted) = s(12, FontWeight.Medium, color, 16)
-    @Composable fun tiny(color: Color = K.muted) = s(11, FontWeight.SemiBold, color, 14, 0.3f)
-    @Composable fun button(color: Color = K.bg) = s(15, FontWeight.Bold, color, 20)
+    @Composable fun display(color: Color = K.text) = s(34, FontWeight.SemiBold, color, 40, -0.8f)
+    @Composable fun title(color: Color = K.text) = s(22, FontWeight.SemiBold, color, 28, -0.4f)
+    @Composable fun heading(color: Color = K.text) = s(17, FontWeight.SemiBold, color, 23, -0.2f)
+    @Composable fun body(color: Color = K.text) = s(14, FontWeight.Normal, color, 21)
+    @Composable fun small(color: Color = K.muted) = s(12, FontWeight.Normal, color, 17)
+    @Composable fun tiny(color: Color = K.muted) = s(11, FontWeight.Medium, color, 14, 0.2f)
+    @Composable fun button(color: Color = K.bg) = s(15, FontWeight.Medium, color, 20)
+    @Composable fun mono(color: Color = K.muted) = small(color).copy(fontFamily = FontFamily(ResFont(Res.font.geist_mono))) // mono
 }
 
 @Composable

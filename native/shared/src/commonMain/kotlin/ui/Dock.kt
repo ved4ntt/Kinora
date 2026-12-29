@@ -7,6 +7,10 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +62,12 @@ private val dockText = Color(0xCCF1EFEA)
 private val highlight = Color(0x33FFFFFF)
 private val glide = spring<Int>(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
 
+/** the liquid-glass shine: light pooled at the top and bottom, and a rim that is brightest where light would catch it */
+private fun Modifier.liquid(): Modifier = RoundedCornerShape(100.dp).let { shape ->
+    background(Brush.verticalGradient(0f to Color(0x2EFFFFFF), 0.45f to Color(0x05FFFFFF), 1f to Color(0x1AFFFFFF)), shape)
+        .border(1.dp, Brush.verticalGradient(listOf(Color(0x8CFFFFFF), Color(0x12FFFFFF), Color(0x40FFFFFF))), shape)
+}
+
 @Composable
 fun Avatar(name: String, size: Dp = 32.dp, modifier: Modifier = Modifier) {
     Box(
@@ -74,29 +84,33 @@ fun Avatar(name: String, size: Dp = 32.dp, modifier: Modifier = Modifier) {
 @Composable
 fun TopDock(current: Tab, profileName: String, query: String, onQuery: (String) -> Unit, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(top = 14.dp, start = 24.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-        GlassPill(padding = androidx.compose.foundation.layout.PaddingValues(5.dp)) {
+        Box(Modifier.liquid()) { GlassPill(padding = androidx.compose.foundation.layout.PaddingValues(5.dp)) {
             val tabs = listOf(Tab.Home, Tab.Explore, Tab.Live, Tab.Library)
             val pos = remember { mutableStateMapOf<Tab, Pair<Int, Int>>() }
-            val target = pos[current]
+            var over by remember { mutableStateOf<Tab?>(null) }
+            val lit = over ?: current // the highlight follows the pointer, then settles back
+            val target = pos[lit]
             val x by animateIntAsState(target?.first ?: 0, glide)
             val w by animateIntAsState(target?.second ?: 0, glide)
             val density = LocalDensity.current
             Box {
-                if (target != null && current in tabs) Box(Modifier.offset { IntOffset(x, 0) }.width(with(density) { w.toDp() }).height(42.dp).clip(RoundedCornerShape(100.dp)).background(K.text))
+                if (target != null && lit in tabs) Box(Modifier.offset { IntOffset(x, 0) }.width(with(density) { w.toDp() }).height(42.dp).clip(RoundedCornerShape(100.dp)).background(K.text))
                 Row {
                     for (t in tabs) {
-                        val active = t == current
-                        Pressable(Modifier.onGloballyPositioned { pos[t] = it.positionInParent().x.toInt() to it.size.width }, lift = 1.04f, onClick = { onSelect(t) }) {
+                        val active = t == lit
+                        Pressable(Modifier.onGloballyPositioned { pos[t] = it.positionInParent().x.toInt() to it.size.width }.pointerInput(t) {
+                            awaitPointerEventScope { while (true) { val e = awaitPointerEvent(); if (e.type == PointerEventType.Enter) over = t else if (e.type == PointerEventType.Exit && over == t) over = null } }
+                        }, lift = 1.04f, onClick = { onSelect(t) }) {
                             Row(Modifier.height(42.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Pop(active) { Icon(t.ic, if (active) K.bg else dockText, 20.dp) }
                                 Spacer(Modifier.width(8.dp))
-                                Txt(t.label, T.body(if (active) K.bg else dockText), maxLines = 1)
+                                Txt(t.label, T.body(if (active) K.bg else dockText).copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), maxLines = 1)
                             }
                         }
                     }
                 }
             }
-        }
+        } }
         Spacer(Modifier.weight(1f))
         DockSearch(query, onQuery)
         Spacer(Modifier.width(10.dp))
@@ -146,13 +160,22 @@ private fun Pop(active: Boolean, content: @Composable () -> Unit) {
 fun BottomDock(current: Tab, profileName: String, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
     val tabs = Tab.entries
     val cell = 64.dp
-    val x by animateDpAsState(cell * tabs.indexOf(current), spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow))
+    var drag by remember { mutableStateOf<Int?>(null) } // the tab under a sliding finger
+    val lit = drag?.let { tabs[it] } ?: current
+    val x by animateDpAsState(cell * tabs.indexOf(lit), spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow))
     Box(modifier.padding(bottom = 16.dp)) {
-        Box(Modifier.dockGlass(RoundedCornerShape(100.dp)).padding(6.dp)) {
+        Box(Modifier.dockGlass(RoundedCornerShape(100.dp)).liquid().padding(6.dp)) {
             Box(Modifier.offset(x = x).size(cell, 56.dp).clip(RoundedCornerShape(100.dp)).background(K.text))
-            Row {
+            Row(Modifier.pointerInput(current) {
+                fun at(px: Float) = (px / cell.toPx()).toInt().coerceIn(0, tabs.lastIndex)
+                detectHorizontalDragGestures(
+                    onDragStart = { drag = at(it.x) },
+                    onDragEnd = { drag?.let { onSelect(tabs[it]) }; drag = null },
+                    onDragCancel = { drag = null },
+                ) { change, _ -> drag = at(change.position.x) }
+            }) {
                 for (t in tabs) {
-                    val active = t == current
+                    val active = t == lit
                     Pressable(Modifier.width(cell).height(56.dp), lift = 1.06f, onClick = { onSelect(t) }) {
                         Column(Modifier.width(cell).height(56.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                             Pop(active) { if (t == Tab.Settings) Avatar(profileName, 22.dp) else Icon(t.ic, if (active) K.bg else dockText, 22.dp) }

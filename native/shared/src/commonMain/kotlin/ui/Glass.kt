@@ -112,6 +112,7 @@ enum class Ic(val d: String, val filled: Boolean = false, val width: Float = 1.8
     INFO("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 11v5 M12 8h.01", width = 2f),
     LOCK("M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3"),
     PIP("M3 5h18v14H3z M12 12h7v5h-7z"),
+    LATER("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3 2"),
     EYE("M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"),
     LIKE("M4 10h3v10H4z M7 10l4-7a2 2 0 0 1 3 2l-1 5h5a2 2 0 0 1 2 2.3l-1.2 6a2 2 0 0 1-2 1.7H7"),
     DISLIKE("M4 4h3v10H4z M7 14l4 7a2 2 0 0 0 3-2l-1-5h5a2 2 0 0 0 2-2.3l-1.2-6a2 2 0 0 0-2-1.7H7"),

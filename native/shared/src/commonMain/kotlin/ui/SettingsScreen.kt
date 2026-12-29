@@ -104,7 +104,7 @@ fun SettingsScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pad, end = pad, top = if (wide) 96.dp else 58.dp, bottom = 150.dp)) {
         item { Txt("Settings", T.display(), Modifier.padding(bottom = 20.dp)) }
         item {
-            val cats = listOf("Account", "Playback", "Subtitles", "Add-ons", "Player", "About")
+            val cats = listOf("Account", "Home", "Playback", "Subtitles", "Add-ons", "Player", "About")
             androidx.compose.foundation.lazy.LazyRow(Modifier.padding(bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(cats.size) { i -> Chip(cats[i], cats[i] == cat) { cat = cats[i] } }
             }
@@ -123,6 +123,7 @@ fun SettingsScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, 
                 }
             }
         }
+        if (cat == "Home") item { HomeSettings(repo) }
         if (cat == "Playback") item {
             Group("PLAYBACK") {
                 SettingRow("Preferred quality", "Used to pick the source automatically") {
@@ -192,6 +193,21 @@ fun SettingsScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, 
                 SettingRow("Open source licences", "Third-party components used by this app") { Pressable(onClick = { svc.openUrl("https://github.com/ved4ntt/Kinora/blob/main/native/docs/LICENSES.md") }) { Txt("View", T.body(K.accent)) } }
             }
         }
+    }
+}
+
+/** which rows Home shows, and how big its posters are */
+@Composable
+private fun HomeSettings(repo: KinoraRepository) {
+    val hidden by repo.hiddenRows.collectAsState()
+    val scale by repo.posterScale.collectAsState()
+    val rows = listOf("continue" to "Continue watching", "services" to "Streaming", "later" to "Watch later", "mylist" to "Your list") +
+        repo.homeRows().filter { platformOf(it) == null }.map { repo.rowKey(it) to it.title }
+    Group("HOME") {
+        SettingRow("Poster size") {
+            Choice(listOf("Small" to 85, "Medium" to 100, "Large" to 120), kotlin.math.round(scale * 100).toInt()) { repo.setPosterScale(it / 100f) }
+        }
+        for ((key, title) in rows) SettingRow(title) { KSwitch(key !in hidden) { repo.showRow(key, it) } }
     }
 }
 

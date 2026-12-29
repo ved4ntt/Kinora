@@ -73,6 +73,7 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
     var season by remember(meta) { mutableStateOf<Int?>(null) }
     var epPicked by remember(meta) { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(false) }
+    var trailer by remember { mutableStateOf<String?>(null) }
     val seasons = meta?.seasons.orEmpty()
     val activeSeason = season ?: latest?.videoId?.let { v -> meta?.videos?.firstOrNull { it.id == v }?.season } ?: seasons.firstOrNull()
     val ordered = remember(meta) { meta?.videos?.filter { (it.season ?: 0) > 0 }?.sortedWith(compareBy({ it.season }, { it.episode })).orEmpty() }
@@ -124,6 +125,8 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
                                 }
                             }
                             GlassButton(if (saved) Ic.CHECK else Ic.PLUS, { repo.toggleLibrary(m) }, size = 52.dp)
+                            val later by repo.later.collectAsState()
+                            GlassButton(Ic.LATER, { repo.toggleLater(m) }, size = 52.dp, tint = if (later.any { it.key == m.key }) Color(0xFF7FB4FF) else K.text)
                             val seenId = if (isSeries) sourceVideoId else m.id
                             val seen = user.ew.containsKey(seenId)
                             GlassButton(Ic.EYE, { repo.markEpisode(seenId, !seen) }, size = 52.dp, tint = if (seen) Color(0xFF7FB4FF) else K.text)
@@ -131,8 +134,21 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
                             var open by remember { mutableStateOf(false) }
                             val options = listOf(Ic.HEART to "love", Ic.LIKE to "like", Ic.DISLIKE to "dislike")
                             val mine = options.firstOrNull { user.st[key] == it.second }
-                            if (!open) GlassButton(mine?.first ?: Ic.HEART, { open = true }, size = 52.dp, tint = if (mine != null) Color(0xFFFF7A9C) else K.text)
-                            else for ((ic, r) in options) GlassButton(ic, { repo.setReaction(m, if (mine?.second == r) null else r); open = false }, size = 52.dp, tint = if (mine?.second == r) Color(0xFFFF7A9C) else K.text)
+                            // three dots that open out into love, like and dislike
+                            Pressable(onClick = { open = !open }) {
+                                Box(Modifier.size(52.dp).clip(CircleShape).background(if (open) K.text else Color(0x24FFFFFF)), contentAlignment = Alignment.Center) {
+                                    Txt("\u22EE", T.title(if (open) K.bg else if (mine != null) Color(0xFFFF7A9C) else K.text))
+                                }
+                            }
+                            androidx.compose.animation.AnimatedVisibility(
+                                open,
+                                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 400f), initialScale = 0.6f) + androidx.compose.animation.expandHorizontally(),
+                                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.6f) + androidx.compose.animation.shrinkHorizontally(),
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    for ((ic, r) in options) GlassButton(ic, { repo.setReaction(m, if (mine?.second == r) null else r); open = false }, size = 52.dp, tint = if (mine?.second == r) Color(0xFFFF7A9C) else K.text)
+                                }
+                            }
                         }
                     }
                 }
@@ -170,7 +186,7 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
                         Column(Modifier.padding(top = 26.dp)) {
                             SectionTitle("Trailers")
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                items(trailers) { t -> GlassTextButton(t.type, icon = Ic.PLAY) { openUrl("https://www.youtube.com/watch?v=${t.source}") } }
+                                items(trailers) { t -> GlassTextButton(t.type, icon = Ic.PLAY) { if (canPlayTrailer) trailer = t.source else openUrl("https://www.youtube.com/watch?v=${t.source}") } }
                             }
                         }
                     }
@@ -189,11 +205,49 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
                         }
                     }
                     item { CastRow(repo, m, meta) }
+                    item { ShowDetails(m, meta, wide) }
                 }
                 else -> item { SourcesTab(repo, prefs, m, sourceVideoId, ordered.firstOrNull { it.id == sourceVideoId }?.let { "Season ${it.season}, episode ${it.episode}" }, wide) { picked -> onPlay(request(sourceVideoId, ordered.firstOrNull { it.id == sourceVideoId }?.let(::episodeTitle) ?: m.name, 0, picked)) } }
             }
         }
-        GlassButton(Ic.BACK, onBack, Modifier.padding(start = if (wide) 24.dp else 14.dp, top = if (wide) 20.dp else 34.dp))
+        trailer?.let { id ->
+            androidx.compose.ui.window.Dialog(onDismissRequest = { trailer = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                TrailerPlayer(id, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+            }
+        }
+        // once the title has scrolled away, a bar keeps its logo, back and add within reach
+        val scrolled by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 420 } }
+        val barTop = if (wide) 20.dp else 34.dp
+        androidx.compose.animation.AnimatedVisibility(scrolled, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+            Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to K.bg, 0.7f to Color(0xE607080B), 1f to Color.Transparent)).padding(start = 80.dp, end = 80.dp, top = barTop, bottom = 24.dp), contentAlignment = Alignment.Center) {
+                if (!m.logo.isNullOrBlank()) AsyncImage(model = m.logo, contentDescription = m.name, contentScale = ContentScale.Fit, modifier = Modifier.height(44.dp).width(180.dp))
+                else Txt(m.name, T.heading(), maxLines = 1)
+            }
+        }
+        GlassButton(Ic.BACK, onBack, Modifier.padding(start = if (wide) 24.dp else 14.dp, top = barTop))
+        if (scrolled) GlassButton(if (saved) Ic.CHECK else Ic.PLUS, { repo.toggleLibrary(m) }, Modifier.align(Alignment.TopEnd).padding(end = if (wide) 24.dp else 14.dp, top = barTop))
+    }
+}
+
+@Composable
+private fun ShowDetails(m: MetaPreview, meta: Meta?, wide: Boolean) {
+    val rows = listOfNotNull(
+        (m.releaseInfo ?: m.year)?.let { "Release Info" to it },
+        m.runtime?.let { "Runtime" to it },
+        meta?.country?.let { "Origin Country" to it },
+        meta?.writers?.takeIf { it.isNotEmpty() }?.let { "Writer" to it.joinToString(", ") },
+        meta?.awards?.let { "Awards" to it },
+    )
+    if (rows.isEmpty()) return
+    Column(Modifier.padding(top = 30.dp).then(if (wide) Modifier.width(760.dp) else Modifier.fillMaxWidth())) {
+        SectionTitle("Show Details")
+        for ((k, v) in rows) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 13.dp)) {
+                Txt(k, T.body(K.muted), Modifier.width(120.dp))
+                Txt(v, T.body().copy(textAlign = androidx.compose.ui.text.style.TextAlign.End), Modifier.weight(1f))
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(K.hairline))
+        }
     }
 }
 

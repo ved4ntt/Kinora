@@ -485,7 +485,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
                 s?.audio?.joinToString(", ") { it.name }?.ifEmpty { null }?.let { "Audio: $it" }, st?.audioTracks?.firstOrNull { it.selected }?.let { "Track: " + it.label },
                 st?.subtitleTracks?.firstOrNull { it.selected }?.let { "Subtitles: " + it.label },
                 s?.sizeBytes?.let { "Size: " + gb(it) }, s?.source?.ifEmpty { null }, s?.stream?.addonName?.let { "From: $it" }, engine?.stats(),
-            )) Txt(line, T.small(Color.White), Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
+            )) Txt(line, T.mono(Color.White), Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
         }
         /* old side panels, kept until the new menus are confirmed
         if (showQuality) Column(Modifier.align(Alignment.CenterEnd).sidePanel(280.dp).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
