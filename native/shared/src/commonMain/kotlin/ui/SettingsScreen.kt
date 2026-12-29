@@ -98,11 +98,18 @@ fun SettingsScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, 
     var link by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var editName by remember(name) { mutableStateOf(name) }
+    var cat by remember { mutableStateOf("Account") }
     val pad = if (wide) 40.dp else 18.dp
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pad, end = pad, top = if (wide) 96.dp else 58.dp, bottom = 150.dp)) {
         item { Txt("Settings", T.display(), Modifier.padding(bottom = 20.dp)) }
         item {
+            val cats = listOf("Account", "Playback", "Subtitles", "Add-ons", "Player", "About")
+            androidx.compose.foundation.lazy.LazyRow(Modifier.padding(bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(cats.size) { i -> Chip(cats[i], cats[i] == cat) { cat = cats[i] } }
+            }
+        }
+        if (cat == "Account") item {
             Group("ACCOUNT") {
                 if (session == null) {
                     SettingRow("Sign in", "Sync your library, history and add-ons across devices") { PrimaryButton("Sign in", Modifier.width(120.dp), onClick = onSignIn) }
@@ -116,7 +123,7 @@ fun SettingsScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, 
                 }
             }
         }
-        item {
+        if (cat == "Playback") item {
             Group("PLAYBACK") {
                 SettingRow("Preferred quality", "Used to pick the source automatically") {
                     Choice(listOf("720p" to 720, "1080p" to 1080, "4K" to 2160), height) { height = it; prefs.preferredHeight = it }
@@ -129,7 +136,7 @@ fun SettingsScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, 
                 SettingRow("Show camera recordings", "Cam / telesync sources are hidden by default") { KSwitch(cam) { cam = it; prefs.allowCam = it } }
             }
         }
-        item {
+        if (cat == "Add-ons") item {
             Group("SOURCES AND ADD-ONS") {
                 for (a in addons) AddonRow(a) { repo.removeAddon(a.url) }
                 SettingRow("Add an add-on", message ?: "Paste a link that starts with https:// or stremio://") {}
@@ -146,7 +153,8 @@ fun SettingsScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, 
                 }
             }
         }
-        item {
+        if (cat == "Subtitles") item { SubtitleSettings(svc) }
+        if (cat == "Player") item {
             Group("PLAYER") {
                 listOf(
                     Triple("Hold to play at (x)", "holdSpeed", listOf("2", "1.5", "3")),
@@ -162,7 +170,7 @@ fun SettingsScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, 
                 }
             }
         }
-        item {
+        if (cat == "About") item {
             Group("UPDATES") {
                 var autoUp by remember { mutableStateOf(svc.store.get("autoUpdate") != "off") }
                 SettingRow("Check for updates", Updates.status.ifEmpty { "Version ${svc.appVersion}" }) {
@@ -178,12 +186,33 @@ fun SettingsScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, 
                 }
             }
         }
-        item {
+        if (cat == "About") item {
             Group("ABOUT") {
                 SettingRow("Kinora", "Version ${svc.appVersion}  ·  ${svc.platform.name.lowercase()}") {}
                 SettingRow("Open source licences", "Third-party components used by this app") { Pressable(onClick = { svc.openUrl("https://github.com/ved4ntt/Kinora/blob/main/native/docs/LICENSES.md") }) { Txt("View", T.body(K.accent)) } }
             }
         }
+    }
+}
+
+/** how subtitles look; the player reads these when a video starts */
+@Composable
+private fun SubtitleSettings(svc: PlatformServices) {
+    var size by remember { mutableStateOf(svc.store.get("subScale")?.toFloatOrNull() ?: 1f) }
+    var pos by remember { mutableStateOf(svc.store.get("subPos")?.toFloatOrNull() ?: 100f) }
+    var yellow by remember { mutableStateOf(svc.store.get("subYellow") == "on") }
+    var box by remember { mutableStateOf(svc.store.get("subBox") == "on") }
+    Group("SUBTITLES") {
+        SettingRow("Text size") {
+            Choice(listOf("S" to 8, "M" to 10, "L" to 14, "XL" to 18), kotlin.math.round(size * 10).toInt()) { size = it / 10f; svc.store.put("subScale", size.toString()) }
+        }
+        SettingRow("Text colour") {
+            Choice(listOf("White" to 0, "Yellow" to 1), if (yellow) 1 else 0) { yellow = it == 1; svc.store.put("subYellow", if (yellow) "on" else "off") }
+        }
+        SettingRow("Position") {
+            Choice(listOf("Low" to 100, "Middle" to 92, "High" to 80), pos.toInt()) { pos = it.toFloat(); svc.store.put("subPos", pos.toString()) }
+        }
+        SettingRow("Dark box behind text") { KSwitch(box) { box = it; svc.store.put("subBox", if (it) "on" else "off") } }
     }
 }
 

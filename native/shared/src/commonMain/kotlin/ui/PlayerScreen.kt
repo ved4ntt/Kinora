@@ -176,11 +176,18 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     fun closePanels() { showSources = false; showTracks = false; showQuality = false; showInfo = false; showSpeed = false; showEpisodes = false; showChapters = false }
     var volume by remember { mutableStateOf(100f) }
     var bright by remember { mutableStateOf(0.6f) }
-    var subScale by remember { mutableStateOf(1f) }
+    // Settings > Subtitles; changes made while watching are remembered too
+    var subScale by remember { mutableStateOf(svc.store.get("subScale")?.toFloatOrNull() ?: 1f) }
     var subDelay by remember { mutableStateOf(0f) }
-    var subYellow by remember { mutableStateOf(false) }
-    var subBox by remember { mutableStateOf(false) }
-    var subPos by remember { mutableStateOf(100f) }
+    var subYellow by remember { mutableStateOf(svc.store.get("subYellow") == "on") }
+    var subBox by remember { mutableStateOf(svc.store.get("subBox") == "on") }
+    var subPos by remember { mutableStateOf(svc.store.get("subPos")?.toFloatOrNull() ?: 100f) }
+    LaunchedEffect(engine, ui?.started, subScale, subYellow, subBox, subPos) {
+        svc.store.put("subScale", subScale.toString()); svc.store.put("subPos", subPos.toString())
+        svc.store.put("subYellow", if (subYellow) "on" else "off"); svc.store.put("subBox", if (subBox) "on" else "off")
+        engine?.tune("sub-scale", subScale); engine?.tune("sub-pos", subPos)
+        engine?.tune("sub-yellow", if (subYellow) 1f else 0f); engine?.tune("sub-box", if (subBox) 1f else 0f)
+    }
     // the series' episodes: for the panel, and so that "next" keeps working past the first hand-over
     var videos by remember { mutableStateOf<List<app.kinora.core.Video>>(emptyList()) }
     LaunchedEffect(Unit) {
