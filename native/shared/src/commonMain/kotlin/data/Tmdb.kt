@@ -14,6 +14,17 @@ class TmdbClient(private val t: HttpTransport) {
     private val auth = mapOf("Authorization" to "Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiI2NzU0YjUwYWY5NTkwY2RiZTlhMWNiZmJkOGI2Mjg4OSIsIm5iZiI6MTc5MjYzNjAwMi4xNTI5OTk5LCJzdWIiOiI2YWQ5NzQ2MjdlNTU2YWMyYzcwMWU5MTkiLCJzY29wZXMiOlsiYXBpX3JlYWQiXSwidmVyc2lvbiI6MX0.6M9xUsG5GnxSzrFWHwDO-tiNI68EwyeZtnCRHObhp9s")
     private val cache = HashMap<String, List<Person>>()
 
+    /** who they are, from TMDB: birthday, birthplace, best known titles, story */
+    suspend fun about(name: String): String = try {
+        val hit = Json.parseOrNull(t.get("https://api.themoviedb.org/3/search/person?query=" + name.trim().replace(" ", "%20"), auth).body).at("results").asArr().firstOrNull()
+        val p = Json.parseOrNull(t.get("https://api.themoviedb.org/3/person/${hit.at("id").int()}", auth).body)
+        listOfNotNull(
+            p.at("birthday").str()?.let { "Born $it" + p.at("place_of_birth").str()?.let { w -> " in $w" }.orEmpty() },
+            hit.at("known_for").asArr().mapNotNull { it.at("title").str() ?: it.at("name").str() }.joinToString(", ").ifBlank { null }?.let { "Known for: $it" },
+            p.at("biography").str()?.ifBlank { null },
+        ).joinToString("\n\n").ifBlank { "No details available." }
+    } catch (e: Exception) { "No details available." }
+
     suspend fun cast(imdbId: String, type: String): List<Person> {
         if (!imdbId.startsWith("tt")) return emptyList()
         cache["$type|$imdbId"]?.let { return it }

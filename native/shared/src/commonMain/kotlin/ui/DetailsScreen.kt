@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.drawWithContent
 import app.kinora.core.Clock
 import app.kinora.core.Hdr
 import app.kinora.core.Meta
@@ -77,7 +78,7 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
     val ordered = remember(meta) { meta?.videos?.filter { (it.season ?: 0) > 0 }?.sortedWith(compareBy({ it.season }, { it.episode })).orEmpty() }
     val firstEp = meta?.let { if (isSeries) it.episodes(activeSeason ?: 1).firstOrNull() else null }
     val activeTab = tab ?: if (isSeries) "Episodes" else "Overview"
-    val tabs = buildList { add("Overview"); if (isSeries) add("Episodes"); add("Sources") }
+    val tabs = buildList { add("Overview"); if (isSeries) add("Episodes") }
     val sourceVideoId = if (isSeries) (epPicked ?: latest?.videoId ?: firstEp?.id ?: m.id) else m.id
 
     fun request(videoId: String, title: String, startMs: Long = 0, pickKey: String? = null): PlayRequest {
@@ -92,9 +93,9 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x22000000), 0.45f to Color(0x80000000), 0.95f to Color(0xF207080B))))
         if (wide) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xE6000000), 0.55f to Color.Transparent)))
 
-        // the title's own artwork, blurred, takes over as you scroll
+        // sharp at the top, melting into the title's own blurred artwork
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (list.firstVisibleItemIndex > 0) 1f else (list.firstVisibleItemScrollOffset / 400f).coerceIn(0f, 1f) }.background(K.bg)) { Ambient(m.background ?: m.poster) }
+        Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0.3f to Color.Transparent, 0.85f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) }.background(K.bg)) { Ambient(m.background ?: m.poster) }
 
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = pad, end = pad, top = if (wide) 300.dp else 300.dp, bottom = 90.dp)) {
             item {
@@ -126,11 +127,12 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
                             val seenId = if (isSeries) sourceVideoId else m.id
                             val seen = user.ew.containsKey(seenId)
                             GlassButton(Ic.EYE, { repo.markEpisode(seenId, !seen) }, size = 52.dp, tint = if (seen) Color(0xFF7FB4FF) else K.text)
-                            for ((ic, r) in listOf(Ic.HEART to "love", Ic.LIKE to "like", Ic.DISLIKE to "dislike")) {
-                                val on = user.st[key] == r
-                                GlassButton(ic, { repo.setReaction(m, if (on) null else r) }, size = 52.dp, tint = if (on) Color(0xFFFF7A9C) else K.text)
-                            }
-                            GlassButton(Ic.LIST, { tab = "Sources" }, size = 52.dp)
+                            // one button for love, like and dislike: tapping it opens the three
+                            var open by remember { mutableStateOf(false) }
+                            val options = listOf(Ic.HEART to "love", Ic.LIKE to "like", Ic.DISLIKE to "dislike")
+                            val mine = options.firstOrNull { user.st[key] == it.second }
+                            if (!open) GlassButton(mine?.first ?: Ic.HEART, { open = true }, size = 52.dp, tint = if (mine != null) Color(0xFFFF7A9C) else K.text)
+                            else for ((ic, r) in options) GlassButton(ic, { repo.setReaction(m, if (mine?.second == r) null else r); open = false }, size = 52.dp, tint = if (mine?.second == r) Color(0xFFFF7A9C) else K.text)
                         }
                     }
                 }
@@ -182,8 +184,7 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
                         LazyRow(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             items(meta?.episodes(activeSeason ?: 1).orEmpty(), key = { it.id }) { v ->
                                 val p = user.prog[v.id]?.let { ProgressEntry(v.id, it) }
-                                EpisodeRow(v, wide, watched = user.ew.containsKey(v.id), progress = p?.fraction ?: 0f,
-                                    onSources = { epPicked = v.id; tab = "Sources" }) { onPlay(request(v.id, episodeTitle(v), p?.let { (it.position * 1000).toLong() } ?: 0)) }
+                                EpisodeRow(v, wide, watched = user.ew.containsKey(v.id), progress = p?.fraction ?: 0f) { onPlay(request(v.id, episodeTitle(v), p?.let { (it.position * 1000).toLong() } ?: 0)) }
                             }
                         }
                     }
@@ -223,36 +224,31 @@ private fun CastRow(repo: KinoraRepository, m: MetaPreview, meta: Meta?) {
 
 @Composable
 private fun PersonDialog(repo: KinoraRepository, p: TmdbClient.Person, onClose: () -> Unit) {
-    val bio by produceState("Loading ...", p.name) { value = repo.bio(p.name) }
+    val bio by produceState("Loading ...", p.name) { value = repo.about(p.name) }
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
-    androidx.compose.ui.window.Dialog(onClose) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
         Column(Modifier.width(420.dp).clip(RoundedCornerShape(24.dp)).background(K.surfaceHi).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (p.photo != null) Img(p.photo, Modifier.size(110.dp).clip(CircleShape))
             Txt(p.name, T.title())
             p.role?.let { Txt("as $it", T.small()) }
             Txt(bio, T.body(), maxLines = 10)
-            PrimaryButton("Wikipedia", Modifier.width(180.dp)) { uri.openUri("https://en.wikipedia.org/wiki/Special:Search?go=Go&search=" + p.name.replace(' ', '+')) }
+            PrimaryButton("More on TMDB", Modifier.width(180.dp)) { uri.openUri("https://www.themoviedb.org/search/person?query=" + p.name.replace(' ', '+')) }
         }
     }
 }
 
 @Composable
-private fun EpisodeRow(v: Video, wide: Boolean, watched: Boolean, progress: Float, onSources: () -> Unit, onPlay: () -> Unit) {
-    Pressable(Modifier.width(if (wide) 340.dp else 250.dp), lift = 1.01f, onClick = onPlay) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(K.RADIUS_CARD.dp)).background(Color(0x14FFFFFF)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
-                Img(v.thumbnail, Modifier.fillMaxSize())
-                if (progress > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x55FFFFFF))) { Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(K.accent)) }
-            }
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Txt("E${v.episode}", T.tiny(K.accent))
-                    if (watched) Icon(Ic.CHECK, K.accent, 14.dp)
-                }
+private fun EpisodeRow(v: Video, wide: Boolean, watched: Boolean, progress: Float, onPlay: () -> Unit) {
+    Pressable(Modifier.width(if (wide) 360.dp else 290.dp), lift = 1.02f, onClick = onPlay) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 11f).clip(RoundedCornerShape(K.RADIUS_CARD.dp)).background(Color(0x14FFFFFF))) {
+            Img(v.thumbnail, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color.Transparent, 1f to Color(0xF2000000))))
+            Column(Modifier.align(Alignment.BottomStart).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Tag("S${v.season} E${v.episode}" + if (watched) "  \u2713" else "")
                 Txt(v.title, T.heading(), maxLines = 1)
-                if (!v.overview.isNullOrBlank()) Txt(v.overview.orEmpty(), T.small(), Modifier.padding(top = 3.dp), maxLines = if (wide) 3 else 2)
+                if (!v.overview.isNullOrBlank()) Txt(v.overview.orEmpty(), T.small(Color(0xCCF1EFEA)), maxLines = 2)
             }
-            GlassButton(Ic.LIST, onSources, size = 38.dp)
+            if (progress > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x55FFFFFF))) { Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(K.accent)) }
         }
     }
 }

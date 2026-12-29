@@ -273,7 +273,7 @@ private fun CardMenu(repo: app.kinora.data.KinoraRepository, m: MetaPreview, onO
         (if (saved) "Remove from your list" else "Add to your list") to { repo.toggleLibrary(m) },
         (if (seen) "Mark as unwatched" else "Mark as watched") to { repo.markEpisode(m.id, !seen) },
     ).filterIndexed { i, _ -> i < 2 || m.type != "series" }
-    androidx.compose.ui.window.Dialog(onClose) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
         Column(Modifier.width(300.dp).clip(RoundedCornerShape(24.dp)).background(K.surfaceHi).padding(14.dp)) {
             Txt(m.name, T.heading(), Modifier.padding(10.dp), maxLines = 1)
             for ((label, act) in options) Txt(label, T.body(), Modifier.fillMaxWidth().clickable { onClose(); act() }.padding(12.dp))

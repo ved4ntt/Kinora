@@ -322,6 +322,8 @@ class KinoraRepository(private val svc: PlatformServices, val supabase: Supabase
         return j.at("extract").str()?.takeIf { j.at("type").str() != "disambiguation" } ?: "No biography found."
     }
 
+    suspend fun about(name: String): String = tmdb.about(name)
+
     fun libraryKey(m: MetaPreview) = m.type + m.id
 
     fun toggleLibrary(m: MetaPreview) {
