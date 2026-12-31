@@ -62,8 +62,9 @@ import app.kinora.core.ProgressEntry
 import coil3.compose.AsyncImage
 
 /** Click target with the hover lift (Windows) and press dip (touch) every card and button shares. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun Pressable(modifier: Modifier = Modifier, lift: Float = 1.03f, onClick: () -> Unit, content: @Composable () -> Unit) {
+fun Pressable(modifier: Modifier = Modifier, lift: Float = 1.03f, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
     val pressed by src.collectIsPressedAsState()
@@ -72,7 +73,7 @@ fun Pressable(modifier: Modifier = Modifier, lift: Float = 1.03f, onClick: () ->
         spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
     )
     Box(
-        modifier.graphicsLayer { scaleX = s; scaleY = s }.hoverable(src).clickable(interactionSource = src, indication = null, onClick = onClick),
+        modifier.graphicsLayer { scaleX = s; scaleY = s }.hoverable(src).combinedClickable(interactionSource = src, indication = null, onLongClick = onLongClick, onClick = onClick),
     ) { content() }
 }
 
@@ -236,8 +237,8 @@ fun Ring(progress: Float, size: Dp, stroke: Dp = 3.dp, track: Color = Color(0x40
 
 /** Continue Watching: landscape artwork, a progress ring around the play mark, the time left on a glass strip */
 @Composable
-fun WideCard(e: ProgressEntry, width: Dp, onClick: () -> Unit) {
-    Pressable(Modifier.width(width), onClick = onClick) {
+fun WideCard(e: ProgressEntry, width: Dp, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    Pressable(Modifier.width(width), onClick = onClick, onLongClick = onLongClick) {
         Box(Modifier.width(width).aspectRatio(16f / 9f).clip(RoundedCornerShape(K.RADIUS_CARD.dp))) {
             Img(e.poster, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xD9000000))))
@@ -262,6 +263,17 @@ fun Empty(text: String, modifier: Modifier = Modifier) =
     Box(modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) { Txt(text, T.body(K.muted)) }
 
 val LocalRepo = androidx.compose.runtime.staticCompositionLocalOf<app.kinora.data.KinoraRepository?> { null }
+
+/** a short list of actions over the screen */
+@Composable
+fun OptionsMenu(title: String, options: List<Pair<String, () -> Unit>>, onClose: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
+        Column(Modifier.width(300.dp).clip(RoundedCornerShape(24.dp)).background(K.surfaceHi).padding(14.dp)) {
+            Txt(title, T.heading(), Modifier.padding(10.dp), maxLines = 1)
+            for ((label, act) in options) Txt(label, T.body(if (label == "Remove") K.danger else K.text), Modifier.fillMaxWidth().clickable { onClose(); act() }.padding(12.dp))
+        }
+    }
+}
 
 /** what holding a poster offers */
 @Composable

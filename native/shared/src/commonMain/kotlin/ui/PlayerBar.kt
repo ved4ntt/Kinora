@@ -109,7 +109,7 @@ fun SubtitlePanel(
             Txt("Style", T.heading(Color.White))
             if (canDelay) Step("Delay", "${kotlin.math.round(delay * 10) / 10}s", { onDelay(delay - 0.5f) }, { onDelay(delay + 0.5f) })
             Step("Size", "${kotlin.math.round(scale * 100).toInt()}%", { onScale(scale - 0.2f) }, { onScale(scale + 0.2f) })
-            Step("Height", "${position.toInt()}", { onPosition(position + 4f) }, { onPosition(position - 4f) })
+            Step("Height", "${(100 - position).toInt()}", { onPosition(position + 4f) }, { onPosition(position - 4f) })
             MenuRow("Yellow text", yellow, onYellow)
             MenuRow("Dark box behind text", darkBox, onDarkBox)
             MenuRow("Close", false, onClose)

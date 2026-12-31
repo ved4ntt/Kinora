@@ -108,6 +108,17 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
         return
     }
 
+    // holding a Continue watching card: what you can do with it
+    var held by remember { mutableStateOf<ProgressEntry?>(null) }
+    held?.let { e ->
+        val key = e.videoId ?: e.id
+        OptionsMenu(e.name, listOf<Pair<String, () -> Unit>>(
+            "Go to details" to { onOpen(MetaPreview(e.id, e.type, e.name, poster = e.poster)) },
+            "Start from the beginning" to { user.prog[key]?.let { onResume(ProgressEntry(key, it + ("t" to 0.0))) }; Unit },
+            "Mark as watched" to { repo.markEpisode(key, true); repo.removeFromContinue(e.id) },
+            "Remove" to { repo.removeFromContinue(e.id) },
+        )) { held = null }
+    }
     var art by remember { mutableStateOf<String?>(null) }
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
@@ -124,7 +135,7 @@ fun HomeScreen(repo: KinoraRepository, wide: Boolean, onOpen: (MetaPreview) -> U
         if (cont.isNotEmpty() && "continue" !in hidden) item(key = "continue") {
             Column(Modifier.padding(top = 10.dp, bottom = 26.dp)) {
                 SectionTitle("Continue watching", Modifier.padding(start = pad))
-                CardRow(cont, pad) { WideCard(it, if (wide) 308.dp else 250.dp) { onResume(it) } }
+                CardRow(cont, pad) { WideCard(it, if (wide) 308.dp else 250.dp, onLongClick = { held = it }) { onResume(it) } }
             }
         }
         if (services.isNotEmpty() && "services" !in hidden) item(key = "services") {

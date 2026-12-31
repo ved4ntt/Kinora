@@ -186,7 +186,8 @@ fun TvSeekBar(position: Long, duration: Long, buffered: Long, marks: List<Long>,
             if (duration > 0) for (m in marks) if (m > 0 && m < duration) drawRect(Color(0xB3000000), Offset(size.width * m / duration, y), Size(2.dp.toPx(), h))
             drawRect(Color.White, Offset(size.width * frac - 1.dp.toPx(), y - 3.dp.toPx()), Size(2.dp.toPx(), h + 6.dp.toPx()))
         }
-        if (labels) Box(Modifier.fillMaxWidth()) {            Txt(Clock.clock(shown / 1000), T.small(Color.White), Modifier.align(BiasAlignment((frac * 2 - 1).coerceAtMost(0.75f), -1f)))
+        if (labels) Box(Modifier.fillMaxWidth()) {
+            Txt(Clock.clock(shown / 1000), T.small(Color.White), Modifier.align(BiasAlignment((frac * 2 - 1).coerceAtMost(0.75f), -1f)))
             if (duration > 0) Txt("-" + Clock.clock((duration - shown) / 1000), T.small(Color.White), Modifier.align(Alignment.TopEnd))
         }
     }

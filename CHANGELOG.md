@@ -1,4 +1,9 @@
-## Kinora, Phase 6
+## Kinora 0.6
+
+**Player**
+- New controls: title over the timeline, one row of buttons, a volume slider on Windows
+- Subtitles in three columns: languages, tracks and style
+- Hold a Continue watching card: details, start over, mark watched or remove
 
 **Search and Home**
 - Results in Movies, Series and add-on rows, as posters; on Windows a full page
@@ -19,7 +24,8 @@
 - Settings > Home: show or hide each row, and choose the poster size
 - Settings open as a list of categories; search shares the banner's backdrop
 - Banner trailer with a speaker button (Android), trailer cards, and the three dots open every action
-- Streaming Catalogs Plus add-on; Watch later in Library
+- Watch party: share a code, friends follow your playback
+- Watch later in Library
 
 ## Kinora, Phase 5
 

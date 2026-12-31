@@ -43,7 +43,6 @@ object BuiltIns {
         Entry(KinoraConfig.XPERIENCE_MANIFEST, private = true),
         Entry("https://94c8cb9f702d-tmdb-addon.baby-beamup.club/manifest.json"),
         Entry("https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/manifest.json"),
-        Entry("https://scplus.duckdns.org/c.edc63ee443b41dbf2d2b31473d9f71b3075235f3/manifest.json"),
         Entry("https://opensubtitles-v3.strem.io/manifest.json"),
     )
 }
@@ -375,6 +374,13 @@ class KinoraRepository(private val svc: PlatformServices, val supabase: Supabase
         _user.update { it.withProgress(videoId ?: m.id, entry, svc.nowMs()) }
         persistUser(push = false)
         pushSoon()
+    }
+
+    /** takes a title off Continue watching everywhere: the dated marker stops another device bringing it back */
+    fun removeFromContinue(id: String) {
+        val now = svc.nowMs()
+        _user.update { u -> u.prog.filterValues { it["id"] == id }.keys.fold(u) { acc, key -> acc.removeProgress(key, now) } }
+        persistUser()
     }
 
     private fun persistUser(push: Boolean = true) {

@@ -394,21 +394,22 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
 
         if (!everStarted && mouse && visible) Pressable(Modifier.padding(28.dp), onClick = onBack) { Icon(Ic.CLOSE, Color.White, 22.dp) }
         AnimatedVisibility(visible && everStarted && !sheetOpen && !locked, enter = fadeIn(tween(110)), exit = fadeOut(tween(110))) {
-            TvControls(
-                logo = art, title = req.title, playing = st?.playing == true, position = st?.positionMs ?: 0, duration = st?.durationMs ?: 0, buffered = st?.bufferedMs ?: 0,
+            NuvioControls(
+                logo = art, title = req.preview.name, playing = st?.playing == true, position = st?.positionMs ?: 0, duration = st?.durationMs ?: 0, buffered = st?.bufferedMs ?: 0,
                 info = listOfNotNull(st?.videoInfo, ui?.engine?.name?.lowercase()).joinToString("  ·  "),
                 onBack = onBack, onToggle = { c?.togglePlay() }, onSeekBy = { c?.seekBy(it) }, onSeek = { c?.seekTo(it) },
                 onSources = { val o = !showSources; closePanels(); showSources = o },
                 onTracks = { val o = !(showTracks && !audioPanel); closePanels(); showTracks = o; audioPanel = false },
                 onAudio = { val o = !(showTracks && audioPanel); closePanels(); showTracks = o; audioPanel = true },
                 onQuality = { val o = !showQuality; closePanels(); showQuality = o },
-                episode = req.videoId.split(":").let { if (it.size == 3) "S${it[1]} · E${it[2]}" else "" },
+                episode = req.videoId.split(":").let { if (it.size == 3) "S${it[1]} E${it[2]}" + videos.getOrNull(here)?.title?.let { t -> " • $t" }.orEmpty() else "" },
                 hasNext = nextReq != null, onNext = { nextReq?.let(onNext) },
                 speed = speed, onSpeed = { val o = !showSpeed; closePanels(); showSpeed = o },
                 onInfo = { closePanels(); showInfo = true }, onLock = { locked = true; visible = false },
                 onZoom = { zoom = !zoom; engine?.setZoom(zoom) },
                 loading = everStarted && (ui?.started != true || st?.status == PlayStatus.BUFFERING),
                 onPip = if (svc.platform == app.kinora.core.Platform.ANDROID) ({ visible = false; svc.enterPip() }) else null,
+                volume = volume, onVolume = { setVol(it) },
                 onEpisodes = if (videos.isNotEmpty()) ({ val o = !showEpisodes; closePanels(); showEpisodes = o }) else null,
                 chapters = chapters.map { it.first },
                 chapter = chapters.lastOrNull { it.first <= (st?.positionMs ?: 0L) }?.second,
@@ -446,20 +447,11 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             for (l in playable.flatMap { it.info.languages }.distinct().sorted())
                 MenuRow(l.uppercase() + " sources", l == lang) { switchTo(h?.takeIf { q -> playable.any { inCategory(it, q, l) } }, l) }
         }
-        if (showTracks && !audioPanel && st != null) PopMenu("SUBTITLES", at) {
-            MenuRow("Off", st.subtitleTracks.none { it.selected }) { engine?.selectSubtitle(null); closePanels() }
-            for (t in st.subtitleTracks) MenuRow(t.label, t.selected) { engine?.selectSubtitle(t.id); closePanels() }
-            MenuRow("Bigger text", false) { subScale = (subScale + 0.2f).coerceAtMost(2f); engine?.tune("sub-scale", subScale) }
-            MenuRow("Smaller text", false) { subScale = (subScale - 0.2f).coerceAtLeast(0.6f); engine?.tune("sub-scale", subScale) }
-            MenuRow("Yellow text", subYellow) { subYellow = !subYellow; engine?.tune("sub-yellow", if (subYellow) 1f else 0f) }
-            MenuRow("Dark box behind text", subBox) { subBox = !subBox; engine?.tune("sub-box", if (subBox) 1f else 0f) }
-            MenuRow("Move text up", false) { subPos = (subPos - 4f).coerceAtLeast(60f); engine?.tune("sub-pos", subPos) }
-            MenuRow("Move text down", false) { subPos = (subPos + 4f).coerceAtMost(100f); engine?.tune("sub-pos", subPos) }
-            if (engine?.canDelay == true) {
-                MenuRow("Show later  +0.5 s", false) { subDelay += 0.5f; engine?.tune("sub-delay", subDelay); hud = "Subtitle delay $subDelay s" }
-                MenuRow("Show earlier  -0.5 s", false) { subDelay -= 0.5f; engine?.tune("sub-delay", subDelay); hud = "Subtitle delay $subDelay s" }
-            }
-        }
+        if (showTracks && !audioPanel && st != null) SubtitlePanel(
+            st.subtitleTracks, { engine?.selectSubtitle(it) }, subDelay, { subDelay = it; engine?.tune("sub-delay", it) }, engine?.canDelay == true,
+            subScale, { subScale = it.coerceIn(0.6f, 2f) }, subYellow, { subYellow = !subYellow }, subBox, { subBox = !subBox },
+            subPos, { subPos = it.coerceIn(60f, 100f) }, ::closePanels,
+        )
         if (showSpeed) PopMenu("SPEED", at) {
             for (v in speeds) MenuRow("${v}x", v == speed) { speed = v; engine?.setSpeed(v); closePanels() }
         }
