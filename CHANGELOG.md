@@ -1,5 +1,10 @@
 ## Kinora 0.6
 
+- Info panel shows the source, player, video and audio details
+- Subtitle colours and bold text; subtitle languages are named on Windows
+- Live subtitle preview in Settings, and a keyboard shortcut list on Windows
+- Progress and library stay in step with the website and your other devices
+
 **Player**
 - New controls: title over the timeline, one row of buttons, a volume slider on Windows
 - Subtitles in three columns: languages, tracks and style
@@ -24,7 +29,6 @@
 - Settings > Home: show or hide each row, and choose the poster size
 - Settings open as a list of categories; search shares the banner's backdrop
 - Banner trailer with a speaker button (Android), trailer cards, and the three dots open every action
-- Watch party: share a code, friends follow your playback
 - Watch later in Library
 
 ## Kinora, Phase 5

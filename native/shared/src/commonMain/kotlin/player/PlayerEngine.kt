@@ -10,6 +10,23 @@ enum class PlayStatus { IDLE, LOADING, BUFFERING, READY, ENDED, ERROR }
 
 data class TrackInfo(val id: String, val label: String, val language: String?, val selected: Boolean)
 
+/** one block of the info panel, such as VIDEO with its codec and resolution */
+data class InfoGroup(val title: String, val rows: List<Pair<String, String>>)
+
+fun infoGroup(title: String, vararg rows: Pair<String, String?>) = InfoGroup(title, rows.mapNotNull { (k, v) -> v?.let { k to it } })
+
+fun channelName(n: Int?): String? = when {
+    n == null || n <= 0 -> null
+    n == 1 -> "Mono"
+    n == 2 -> "Stereo"
+    n == 6 -> "5.1"
+    n == 8 -> "7.1"
+    else -> "$n channels"
+}
+
+/** subtitle text colours (RGB), shared by the player panel, Settings and the players */
+val SUB_COLORS = listOf("White" to 0xFFFFFF, "Yellow" to 0xFFE14D, "Cyan" to 0x33D6FF, "Green" to 0x5CE68A, "Red" to 0xFF7A7A)
+
 data class PlayerError(val message: String, val httpStatus: Int? = null)
 
 data class PlayerState(
@@ -52,6 +69,8 @@ interface PlayerEngine {
     val canDelay: Boolean get() = false
     /** bitrate, dropped frames and buffer, when the engine can tell */
     fun stats(): String? = null
+    /** codec, resolution, channels and so on of what is playing; empty when the engine cannot tell */
+    fun details(): List<InfoGroup> = emptyList()
     /** chapter start (ms) and name, when the file carries them */
     fun chapters(): List<Pair<Long, String>> = emptyList()
     fun selectAudio(id: String)

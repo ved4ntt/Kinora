@@ -179,14 +179,15 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     // Settings > Subtitles; changes made while watching are remembered too
     var subScale by remember { mutableStateOf(svc.store.get("subScale")?.toFloatOrNull() ?: 1f) }
     var subDelay by remember { mutableStateOf(0f) }
-    var subYellow by remember { mutableStateOf(svc.store.get("subYellow") == "on") }
+    var subColor by remember { mutableStateOf(svc.store.get("subColor")?.toIntOrNull() ?: if (svc.store.get("subYellow") == "on") 1 else 0) }
+    var subBold by remember { mutableStateOf(svc.store.get("subBold") == "on") }
     var subBox by remember { mutableStateOf(svc.store.get("subBox") == "on") }
     var subPos by remember { mutableStateOf(svc.store.get("subPos")?.toFloatOrNull() ?: 100f) }
-    LaunchedEffect(engine, ui?.started, subScale, subYellow, subBox, subPos) {
+    LaunchedEffect(engine, ui?.started, subScale, subColor, subBold, subBox, subPos) {
         svc.store.put("subScale", subScale.toString()); svc.store.put("subPos", subPos.toString())
-        svc.store.put("subYellow", if (subYellow) "on" else "off"); svc.store.put("subBox", if (subBox) "on" else "off")
+        svc.store.put("subColor", subColor.toString()); svc.store.put("subBold", if (subBold) "on" else "off"); svc.store.put("subBox", if (subBox) "on" else "off")
         engine?.tune("sub-scale", subScale); engine?.tune("sub-pos", subPos)
-        engine?.tune("sub-yellow", if (subYellow) 1f else 0f); engine?.tune("sub-box", if (subBox) 1f else 0f)
+        engine?.tune("sub-color", subColor.toFloat()); engine?.tune("sub-bold", if (subBold) 1f else 0f); engine?.tune("sub-box", if (subBox) 1f else 0f)
     }
     // the series' episodes: for the panel, and so that "next" keeps working past the first hand-over
     var videos by remember { mutableStateOf<List<app.kinora.core.Video>>(emptyList()) }
@@ -370,6 +371,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         AnimatedVisibility(pauseScreen && everStarted && !visible && !panelOpen && !locked && st?.playing == false && st?.status == PlayStatus.READY, enter = fadeIn(tween(400)), exit = fadeOut(tween(200))) {
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xD9000000), Color.Transparent)))) {
                 Column(Modifier.align(Alignment.CenterStart).padding(40.dp).widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Txt("You’re watching", T.small())
                     TitleArt(req.title, art)
                     Txt(
                         listOfNotNull(
@@ -449,7 +451,7 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
         }
         if (showTracks && !audioPanel && st != null) SubtitlePanel(
             st.subtitleTracks, { engine?.selectSubtitle(it) }, subDelay, { subDelay = it; engine?.tune("sub-delay", it) }, engine?.canDelay == true,
-            subScale, { subScale = it.coerceIn(0.6f, 2f) }, subYellow, { subYellow = !subYellow }, subBox, { subBox = !subBox },
+            subScale, { subScale = it.coerceIn(0.6f, 2f) }, subColor, { subColor = it }, subBold, { subBold = !subBold }, subBox, { subBox = !subBox },
             subPos, { subPos = it.coerceIn(60f, 100f) }, ::closePanels,
         )
         if (showSpeed) PopMenu("SPEED", at) {
@@ -467,7 +469,16 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
             val current = chapters.lastOrNull { it.first <= (st?.positionMs ?: 0L) }
             for (chapter in chapters) MenuRow(Clock.clock(chapter.first / 1000) + "  " + chapter.second, chapter == current) { closePanels(); controller?.seekTo(chapter.first) }
         }
-        if (showInfo) PopMenu("INFO", Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 76.dp)) {
+        val details = if (showInfo) remember(engine, st?.positionMs) { engine?.details().orEmpty() } else emptyList()
+        if (details.isNotEmpty()) cur?.info?.let { s ->
+            InfoPanel(
+                Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 76.dp),
+                s.stream.addonName, listOfNotNull(s.stream.title ?: s.stream.name, s.sizeBytes?.let { gb(it) }).joinToString("  ·  "),
+                ui?.engine?.name, details,
+            )
+        }
+        // the plain list is the fallback for a player that cannot report its tracks
+        if (showInfo && details.isEmpty()) PopMenu("INFO", Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 76.dp)) {
             val s = cur?.info
             for (line in listOfNotNull(
                 req.title,

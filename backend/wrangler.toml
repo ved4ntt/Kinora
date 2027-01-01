@@ -1,0 +1,11 @@
+name = "kinora-api"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kinora"
+database_id = "8045a64d-cb66-41b3-9831-c7b836d54cee"
+
+[observability]
+enabled = true

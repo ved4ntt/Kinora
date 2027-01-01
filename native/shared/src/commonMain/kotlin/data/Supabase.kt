@@ -82,15 +82,20 @@ class SupabaseClient(private val t: HttpTransport, private val store: KeyValueSt
         return s
     }
 
-    fun googleUrl(redirect: String = KinoraConfig.OAUTH_REDIRECT): String =
-        "$url/auth/v1/authorize?provider=google&redirect_to=" + app.kinora.core.AddonProtocol.encodeUriComponent(redirect)
+    fun googleUrl(redirect: String = KinoraConfig.OAUTH_REDIRECT): String {
+        // a sign-in reply is only accepted within 10 minutes of starting one here
+        store.put("oauthUntil", (now() + 600).toString())
+        return "$url/auth/v1/authorize?provider=google&redirect_to=" + app.kinora.core.AddonProtocol.encodeUriComponent(redirect)
+    }
 
     /** called with the link the browser returned to; true when it signed the user in */
     fun completeOAuth(link: String): Boolean {
+        if ((store.get("oauthUntil")?.toLongOrNull() ?: 0L) < now()) return false
         val tokens: AuthTokens = AuthLinks.parseRedirect(link, now()) ?: return false
         val claims = AuthLinks.jwtClaims(tokens.accessToken)
         val uid = claims["sub"].str() ?: return false
         save(Session(tokens.accessToken, tokens.refreshToken, tokens.expiresAt ?: claims["exp"].long() ?: (now() + 3600), uid, claims["email"].str()))
+        store.remove("oauthUntil")
         return true
     }
 

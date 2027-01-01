@@ -395,13 +395,32 @@ class KinoraRepository(private val svc: PlatformServices, val supabase: Supabase
         pushJob = scope.launch { delay(3_000); pushNow() }
     }
 
+    private var poller: Job? = null
+
     private suspend fun pushNow() {
-        try { supabase.pushProfile(profileName.value, avatar.value, _user.value) } catch (e: Exception) { /* offline: the next change retries */ }
+        try {
+            if (takeInCloud()) supabase.pushProfile(profileName.value, avatar.value, _user.value)
+        } catch (e: Exception) { /* offline: the next change retries */ }
+    }
+
+    /** Merges progress and library saved elsewhere (another device or the website). False when the account cannot be read. */
+    private suspend fun takeInCloud(): Boolean {
+        val cloud = supabase.fetchProfile() ?: return false
+        val mine = _user.value
+        // only the time-stamped lists are merged here, so nothing removed on this device is brought back
+        val merged = UserData.merge(mine, cloud.data)
+        _user.value = mine.copy(lib = merged.lib, dlib = merged.dlib, prog = merged.prog, dprog = merged.dprog)
+        persistUser(push = false)
+        return true
     }
 
     /** pull the account's data, merge it with this device's, keep and upload the result */
     suspend fun sync() {
         if (supabase.session.value == null) return
+        // keeps an open app up to date with what is watched on the website or another device
+        if (poller == null) poller = scope.launch {
+            while (true) { delay(90_000); if (supabase.session.value != null) runCatching { takeInCloud() } }
+        }
         val cloud = try { supabase.fetchProfile() } catch (e: Exception) { null } ?: return
         _user.value = UserData.merge(_user.value, cloud.data)
         if (profileName.value.isBlank() && cloud.name.isNotBlank()) { profileName.value = cloud.name; store.put("name", cloud.name) }

@@ -159,7 +159,7 @@ class PlayerController(
             is Recovery.SwitchEngine -> { _ui.update { it.copy(notice = "Switching player ...") }; launch(r.engine) }
             is Recovery.NextSource -> {
                 _ui.update { it.copy(notice = "Source ${index + 1} did not work (${r.reason}), trying the next one ...") }
-                resumeMs = if (started) resumeMs else startMs
+                // resumeMs already holds the last watched position, so the next source carries on from it
                 begin(index + 1)
             }
         }

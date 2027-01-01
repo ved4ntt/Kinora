@@ -1,5 +1,8 @@
 package app.kinora.ui
 
+import androidx.compose.foundation.border
+import app.kinora.player.SUB_COLORS
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -88,7 +91,7 @@ private fun BarButton(ic: Ic, onClick: () -> Unit, size: Int = 22, tint: Color =
 @Composable
 fun SubtitlePanel(
     tracks: List<TrackInfo>, onPick: (String?) -> Unit, delay: Float, onDelay: (Float) -> Unit, canDelay: Boolean,
-    scale: Float, onScale: (Float) -> Unit, yellow: Boolean, onYellow: () -> Unit, darkBox: Boolean, onDarkBox: () -> Unit,
+    scale: Float, onScale: (Float) -> Unit, color: Int, onColor: (Int) -> Unit, bold: Boolean, onBold: () -> Unit, darkBox: Boolean, onDarkBox: () -> Unit,
     position: Float, onPosition: (Float) -> Unit, onClose: () -> Unit,
 ) {
     var picked by remember { mutableStateOf<String?>(null) }
@@ -108,9 +111,18 @@ fun SubtitlePanel(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Txt("Style", T.heading(Color.White))
             if (canDelay) Step("Delay", "${kotlin.math.round(delay * 10) / 10}s", { onDelay(delay - 0.5f) }, { onDelay(delay + 0.5f) })
+            if (canDelay && delay != 0f) MenuRow("Reset delay", false) { onDelay(0f) }
             Step("Size", "${kotlin.math.round(scale * 100).toInt()}%", { onScale(scale - 0.2f) }, { onScale(scale + 0.2f) })
             Step("Height", "${(100 - position).toInt()}", { onPosition(position + 4f) }, { onPosition(position - 4f) })
-            MenuRow("Yellow text", yellow, onYellow)
+            Txt("Colour", T.small(Color.White))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SUB_COLORS.forEachIndexed { i, (_, rgb) ->
+                    Pressable(onClick = { onColor(i) }) {
+                        Box(Modifier.size(34.dp).border(2.dp, if (i == color) Color.White else Color.Transparent, CircleShape).padding(5.dp).clip(CircleShape).background(Color(0xFF000000 or rgb.toLong())))
+                    }
+                }
+            }
+            MenuRow("Bold", bold, onBold)
             MenuRow("Dark box behind text", darkBox, onDarkBox)
             MenuRow("Close", false, onClose)
         }

@@ -213,9 +213,10 @@ class MpvEngine : PlayerEngine {
         for (i in 0 until n) {
             val type = str(l, c, "track-list/$i/type") ?: continue
             val id = str(l, c, "track-list/$i/id") ?: continue
-            val label = Subtitles.trackLabel(str(l, c, "track-list/$i/lang"), str(l, c, "track-list/$i/title"), forced = str(l, c, "track-list/$i/forced") == "yes")
+            val lang = str(l, c, "track-list/$i/lang")
+            val label = Subtitles.trackLabel(lang, str(l, c, "track-list/$i/title"), forced = str(l, c, "track-list/$i/forced") == "yes")
             val sel = str(l, c, "track-list/$i/selected") == "yes"
-            if (type == "audio") audio.add(TrackInfo("a$id", label, null, sel)) else if (type == "sub") subs.add(TrackInfo("s$id", label, null, sel))
+            if (type == "audio") audio.add(TrackInfo("a$id", label, lang, sel)) else if (type == "sub") subs.add(TrackInfo("s$id", label, lang, sel))
         }
         _state.update { it.copy(audioTracks = audio, subtitleTracks = subs) }
     }
@@ -228,7 +229,8 @@ class MpvEngine : PlayerEngine {
     override fun setSpeed(speed: Float) = set("speed", speed.toString())
     override fun tune(name: String, value: Float) { // other names are mpv's own
         when (name) {
-            "sub-yellow" -> set("sub-color", if (value > 0) "#FFFF00" else "#FFFFFF")
+            "sub-color" -> set("sub-color", "#%06X".format(SUB_COLORS.getOrElse(value.toInt()) { SUB_COLORS[0] }.second))
+            "sub-bold" -> set("sub-bold", if (value > 0) "yes" else "no")
             "sub-box" -> { set("sub-border-style", if (value > 0) "background-box" else "outline-and-shadow"); set("sub-back-color", if (value > 0) "#B0000000" else "#00000000") }
             "sub-pos" -> set("sub-pos", value.toInt().toString())
             else -> set(name, value.toString())
@@ -245,6 +247,31 @@ class MpvEngine : PlayerEngine {
         }
     }
     override val canDelay = true
+    override fun details(): List<InfoGroup> {
+        val l = lib ?: return emptyList()
+        val c = ctx ?: return emptyList()
+        if (stopped) return emptyList()
+        fun p(name: String) = str(l, c, name)?.takeIf { it.isNotBlank() }
+        val w = p("video-params/w")
+        val h = p("video-params/h")
+        return listOf(
+            infoGroup(
+                "VIDEO",
+                "Codec" to p("video-format")?.uppercase(),
+                "Resolution" to (if (w != null && h != null) "$w × $h" else null),
+                "Frame rate" to p("container-fps")?.toDoubleOrNull()?.let { "%.3f fps".format(it) },
+                "Bitrate" to p("video-bitrate")?.toDoubleOrNull()?.takeIf { it > 0 }?.let { "%.1f Mbps".format(it / 1e6) },
+            ),
+            infoGroup(
+                "AUDIO",
+                "Codec" to p("audio-codec-name")?.uppercase(),
+                "Channels" to channelName(p("audio-params/channel-count")?.toIntOrNull()),
+                "Sample rate" to p("audio-params/samplerate")?.toDoubleOrNull()?.let { "${it / 1000} kHz" },
+                "Language" to p("current-tracks/audio/lang"),
+            ),
+        ).filter { it.rows.isNotEmpty() }
+    }
+
     override fun stats(): String? {
         val l = lib ?: return null
         val c = ctx ?: return null

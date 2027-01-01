@@ -1,5 +1,7 @@
 package app.kinora.ui
 
+import app.kinora.player.SUB_COLORS
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -157,6 +159,7 @@ fun SettingsScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, 
         if (cat == "Subtitles") item { SubtitleSettings(svc) }
         if (cat == "Player") item {
             Group("PLAYER") {
+                ShortcutList(svc)
                 listOf(
                     Triple("Hold to play at (x)", "holdSpeed", listOf("2", "1.5", "3")),
                     Triple("Double-tap jumps (seconds)", "tapSeek", listOf("10", "15", "30")),
@@ -236,15 +239,18 @@ private fun HomeSettings(repo: KinoraRepository) {
 private fun SubtitleSettings(svc: PlatformServices) {
     var size by remember { mutableStateOf(svc.store.get("subScale")?.toFloatOrNull() ?: 1f) }
     var pos by remember { mutableStateOf(svc.store.get("subPos")?.toFloatOrNull() ?: 100f) }
-    var yellow by remember { mutableStateOf(svc.store.get("subYellow") == "on") }
+    var color by remember { mutableStateOf(svc.store.get("subColor")?.toIntOrNull() ?: if (svc.store.get("subYellow") == "on") 1 else 0) }
+    var bold by remember { mutableStateOf(svc.store.get("subBold") == "on") }
     var box by remember { mutableStateOf(svc.store.get("subBox") == "on") }
     Group("SUBTITLES") {
+        SubtitlePreview(size, color, bold, box, pos)
         SettingRow("Text size") {
             Choice(listOf("S" to 8, "M" to 10, "L" to 14, "XL" to 18), kotlin.math.round(size * 10).toInt()) { size = it / 10f; svc.store.put("subScale", size.toString()) }
         }
         SettingRow("Text colour") {
-            Choice(listOf("White" to 0, "Yellow" to 1), if (yellow) 1 else 0) { yellow = it == 1; svc.store.put("subYellow", if (yellow) "on" else "off") }
+            Choice(SUB_COLORS.mapIndexed { i, c -> c.first to i }, color) { color = it; svc.store.put("subColor", it.toString()) }
         }
+        SettingRow("Bold text") { KSwitch(bold) { bold = it; svc.store.put("subBold", if (it) "on" else "off") } }
         SettingRow("Position") {
             Choice(listOf("Low" to 100, "Middle" to 92, "High" to 80), pos.toInt()) { pos = it.toFloat(); svc.store.put("subPos", pos.toString()) }
         }

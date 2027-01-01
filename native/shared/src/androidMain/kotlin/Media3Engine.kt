@@ -171,18 +171,43 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
     override fun seekTo(positionMs: Long) { main.post { player?.seekTo(positionMs) } }
     override fun setSpeed(speed: Float) { main.post { player?.setPlaybackSpeed(speed) } }
     private var subScale by mutableStateOf(1f)
-    private var subYellow by mutableStateOf(false)
+    private var subColor by mutableStateOf(0)
+    private var subBold by mutableStateOf(false)
     private var subBox by mutableStateOf(false)
     private var subPos by mutableStateOf(100f)
     override fun tune(name: String, value: Float) {
         main.post {
             if (name == "volume") { player?.volume = value / 100f }
             if (name == "sub-scale") { subScale = value }
-            if (name == "sub-yellow") { subYellow = value > 0 }
+            if (name == "sub-color") { subColor = value.toInt() }
+            if (name == "sub-bold") { subBold = value > 0 }
             if (name == "sub-box") { subBox = value > 0 }
             if (name == "sub-pos") { subPos = value }
         }
     }
+    override fun details(): List<InfoGroup> {
+        val p = player ?: return emptyList()
+        fun codec(mime: String?) = mime?.substringAfter('/')?.let { if (it == "mp4a-latm") "AAC" else it.uppercase() }
+        val v = p.videoFormat
+        val a = p.audioFormat
+        return listOf(
+            infoGroup(
+                "VIDEO",
+                "Codec" to codec(v?.sampleMimeType),
+                "Resolution" to v?.takeIf { it.width > 0 && it.height > 0 }?.let { "${it.width} × ${it.height}" },
+                "Frame rate" to v?.frameRate?.takeIf { it > 0f }?.let { "%.3f fps".format(it) },
+                "Bitrate" to v?.bitrate?.takeIf { it > 0 }?.let { "%.1f Mbps".format(it / 1e6) },
+            ),
+            infoGroup(
+                "AUDIO",
+                "Codec" to codec(a?.sampleMimeType),
+                "Channels" to channelName(a?.channelCount),
+                "Sample rate" to a?.sampleRate?.takeIf { it > 0 }?.let { "${it / 1000.0} kHz" },
+                "Language" to a?.language,
+            ),
+        ).filter { it.rows.isNotEmpty() }
+    }
+
     override fun stats(): String? = player?.let {
         "Bitrate ${(it.videoFormat?.bitrate ?: 0).coerceAtLeast(0) / 1000} kb/s, dropped frames ${it.videoDecoderCounters?.droppedBufferCount ?: 0}, buffer ${it.totalBufferedDuration / 1000} s"
     }
@@ -226,7 +251,7 @@ class Media3Engine(private val ctx: Context) : PlayerEngine {
                 }
             },
             update = { it.player = p; it.resizeMode = if (zoomed) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT; it.subtitleView?.setFractionalTextSize(0.0533f * subScale)
-                it.subtitleView?.setStyle(androidx.media3.ui.CaptionStyleCompat(if (subYellow) android.graphics.Color.YELLOW else android.graphics.Color.WHITE, if (subBox) 0xB0000000.toInt() else 0, 0, androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null))
+                it.subtitleView?.setStyle(androidx.media3.ui.CaptionStyleCompat(0xFF000000.toInt() or SUB_COLORS.getOrElse(subColor) { SUB_COLORS[0] }.second, if (subBox) 0xB0000000.toInt() else 0, 0, androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, if (subBold) android.graphics.Typeface.DEFAULT_BOLD else null))
                 it.subtitleView?.setBottomPaddingFraction((108f - subPos) / 100f) },
         ) }
     }
