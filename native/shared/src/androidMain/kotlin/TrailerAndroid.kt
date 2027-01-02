@@ -13,6 +13,8 @@ actual fun TrailerPlayer(youtubeId: String, modifier: Modifier, muted: Boolean, 
     AndroidView(
         factory = { context ->
             WebView(context).apply {
+                // without this the page can be laid out with no height, so the video never shows
+                layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
@@ -23,7 +25,7 @@ actual fun TrailerPlayer(youtubeId: String, modifier: Modifier, muted: Boolean, 
                 val flags = if (background) "mute=1&controls=0&loop=1&playlist=$youtubeId" else "controls=1"
                 // YouTube refuses embeds that send no referrer, so the page is given an address
                 loadDataWithBaseURL(
-                    "https://kinora.app",
+                    "https://app.kinora.next",
                     "<body style='margin:0;overflow:hidden;height:100vh'><iframe id='v' style='border:0;$frame' " +
                         "referrerpolicy='strict-origin-when-cross-origin' allow='autoplay; encrypted-media' " +
                         "src='https://www.youtube.com/embed/$youtubeId?autoplay=1&playsinline=1&enablejsapi=1&$flags'></iframe></body>",

@@ -1,5 +1,11 @@
 ## Kinora 0.6
 
+- Windows details page keeps episodes in a column on the right
+- Choose Hindi or English audio from the episode list
+
+- New details page on phones: one wide Play, an action bar and pull-up episodes
+- Trailer playback fix in the Android app
+
 - Info panel shows the source, player, video and audio details
 - Subtitle colours and bold text; subtitle languages are named on Windows
 - Live subtitle preview in Settings, and a keyboard shortcut list on Windows

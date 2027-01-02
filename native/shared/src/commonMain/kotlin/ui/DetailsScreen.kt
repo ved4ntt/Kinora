@@ -75,11 +75,12 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
     var expanded by remember { mutableStateOf(false) }
     var trailer by remember { mutableStateOf<String?>(null) }
     var muted by remember { mutableStateOf(true) }
+    var audio by remember { mutableStateOf(prefs.audioLang) }
     val seasons = meta?.seasons.orEmpty()
     val activeSeason = season ?: latest?.videoId?.let { v -> meta?.videos?.firstOrNull { it.id == v }?.season } ?: seasons.firstOrNull()
     val ordered = remember(meta) { meta?.videos?.filter { (it.season ?: 0) > 0 }?.sortedWith(compareBy({ it.season }, { it.episode })).orEmpty() }
     val firstEp = meta?.let { if (isSeries) it.episodes(activeSeason ?: 1).firstOrNull() else null }
-    val activeTab = tab ?: if (isSeries) "Episodes" else "Overview"
+    val activeTab = if (!wide || isSeries) "Overview" else tab ?: "Overview"
     val tabs = buildList { add("Overview"); if (isSeries) add("Episodes") }
     val sourceVideoId = if (isSeries) (epPicked ?: latest?.videoId ?: firstEp?.id ?: m.id) else m.id
 
@@ -89,6 +90,31 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
         return PlayRequest(m, videoId, title, startMs, pickKey, next)
     }
     fun episodeTitle(v: Video) = "${m.name}  S${v.season} E${v.episode}"
+
+    // phone layout: one wide Play and a bar of actions
+    val resumeEp = ordered.firstOrNull { it.id == latest?.videoId }
+    val playEp = resumeEp ?: firstEp.takeIf { latest == null }
+    val playLabel = (if (latest != null) "Resume" else "Play") + (playEp?.let { " S${it.season} E${it.episode}" } ?: "") + (m.runtime?.let { "  ·  $it" } ?: "")
+    val playNow: () -> Unit = {
+        when {
+            latest != null -> onPlay(request(latest.videoId ?: m.id, resumeEp?.let { episodeTitle(it) } ?: m.name, (latest.position * 1000).toLong()))
+            firstEp != null -> onPlay(request(firstEp.id, episodeTitle(firstEp)))
+            else -> onPlay(request(m.id, m.name))
+        }
+    }
+    val laterList by repo.later.collectAsState()
+    val reaction = user.st[key] as? String
+    val seenId = if (isSeries) sourceVideoId else m.id
+    val watched = user.ew.containsKey(seenId)
+    val actions = listOfNotNull(
+        meta?.trailers?.firstOrNull()?.source?.let { id -> TitleAction(Ic.TRAILER_ON, "Trailer", false) { if (canPlayTrailer) trailer = id else openUrl("https://www.youtube.com/watch?v=$id") } },
+        TitleAction(if (saved) Ic.CHECK else Ic.PLUS, "Watchlist", saved) { repo.toggleLibrary(m) },
+        TitleAction(Ic.LIKE, "Like", reaction == "like") { repo.setReaction(m, if (reaction == "like") null else "like") },
+        TitleAction(Ic.DISLIKE, "Not for me", reaction == "dislike") { repo.setReaction(m, if (reaction == "dislike") null else "dislike") },
+        TitleAction(Ic.HEART, "Love", reaction == "love") { repo.setReaction(m, if (reaction == "love") null else "love") },
+        TitleAction(Ic.EYE, "Watched", watched) { repo.markEpisode(seenId, !watched) },
+        TitleAction(Ic.LATER, "Later", laterList.any { it.key == m.key }) { repo.toggleLater(m) },
+    )
 
     Box(Modifier.fillMaxSize()) {
         AsyncImage(model = m.background ?: m.poster, contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
@@ -102,8 +128,8 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
         Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0.3f to Color.Transparent, 0.85f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) }.background(K.bg)) { Ambient(m.background ?: m.poster, alpha = 0.75f) }
 
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = pad, end = pad, top = if (wide) 300.dp else 300.dp, bottom = 90.dp)) {
-            item {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = pad, end = if (wide && isSeries) 450.dp else pad, top = if (wide) 300.dp else 300.dp, bottom = 90.dp)) {
+            if (!wide) item { PhoneHeader(m, playLabel, actions, playNow) } else item {
                 Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                     Column(Modifier.weight(1f)) {
                         if (!m.logo.isNullOrBlank()) AsyncImage(model = m.logo, contentDescription = m.name, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, modifier = Modifier.height(if (wide) 130.dp else 96.dp).width(if (wide) 380.dp else 280.dp))
@@ -161,7 +187,7 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
                     }
                 }
             }
-            item {
+            if (wide && !isSeries) item {
                 LazyRow(Modifier.padding(top = 26.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(tabs) { t -> Chip(t, t == activeTab) { tab = t } }
                 }
@@ -211,9 +237,19 @@ fun DetailsScreen(repo: KinoraRepository, prefs: Prefs, preview: MetaPreview, wi
                 else -> item { SourcesTab(repo, prefs, m, sourceVideoId, ordered.firstOrNull { it.id == sourceVideoId }?.let { "Season ${it.season}, episode ${it.episode}" }, wide) { picked -> onPlay(request(sourceVideoId, ordered.firstOrNull { it.id == sourceVideoId }?.let(::episodeTitle) ?: m.name, 0, picked)) } }
             }
         }
+        // episodes: a pull-up sheet on phones, a docked column on the right on Windows
+        if (isSeries && seasons.isNotEmpty()) EpisodeSheet(
+            if (wide) Modifier.align(Alignment.CenterEnd).padding(top = 84.dp, end = 20.dp, bottom = 20.dp).width(400.dp) else Modifier.align(Alignment.BottomCenter), seasons, activeSeason ?: 1, { season = it }, meta?.episodes(activeSeason ?: 1).orEmpty(), sourceVideoId, user.ew.keys.toSet(),
+            onPlay = { v -> onPlay(request(v.id, episodeTitle(v), user.prog[v.id]?.let { (ProgressEntry(v.id, it).position * 1000).toLong() } ?: 0L)) },
+            docked = wide, audio = when (audio) { "hi" -> "Hindi"; "en" -> "English"; else -> "Default" },
+            onAudio = { audio = when (audio) { "" -> "hi"; "hi" -> "en"; else -> "" }; prefs.audioLang = audio },
+        ) { ShowDetails(m, meta, false) }
         trailer?.let { id ->
             androidx.compose.ui.window.Dialog(onDismissRequest = { trailer = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-                TrailerPlayer(id, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    TrailerPlayer(id, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                    PrimaryButton("Open in YouTube", Modifier.width(210.dp)) { openUrl("https://www.youtube.com/watch?v=$id") }
+                }
             }
         }
         // once the title has scrolled away, a bar keeps its logo, back and add within reach

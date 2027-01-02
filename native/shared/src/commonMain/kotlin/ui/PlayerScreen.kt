@@ -181,6 +181,15 @@ fun PlayerScreen(repo: KinoraRepository, svc: PlatformServices, prefs: Prefs, re
     var subDelay by remember { mutableStateOf(0f) }
     var subColor by remember { mutableStateOf(svc.store.get("subColor")?.toIntOrNull() ?: if (svc.store.get("subYellow") == "on") 1 else 0) }
     var subBold by remember { mutableStateOf(svc.store.get("subBold") == "on") }
+    // switch to the preferred audio language once per source, then leave the viewer's own choice alone
+    var audioPicked by remember(engine, ui?.sourceIndex) { mutableStateOf(false) }
+    LaunchedEffect(engine, ui?.sourceIndex, st?.audioTracks?.size) {
+        val code = svc.store.get("pref.audio")
+        if (audioPicked || code.isNullOrEmpty()) return@LaunchedEffect
+        val track = st?.audioTracks?.firstOrNull { it.language?.lowercase()?.startsWith(code) == true } ?: return@LaunchedEffect
+        if (!track.selected) engine?.selectAudio(track.id)
+        audioPicked = true
+    }
     var subBox by remember { mutableStateOf(svc.store.get("subBox") == "on") }
     var subPos by remember { mutableStateOf(svc.store.get("subPos")?.toFloatOrNull() ?: 100f) }
     LaunchedEffect(engine, ui?.started, subScale, subColor, subBold, subBox, subPos) {

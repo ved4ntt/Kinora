@@ -28,6 +28,9 @@ class Prefs(private val store: KeyValueStore) {
         get() = store.get("pref.auto") != "0"
         set(v) = store.put("pref.auto", if (v) "1" else "0")
 
+    var audioLang: String
+        get() = store.get("pref.audio") ?: ""
+        set(v) = store.put("pref.audio", v)
     fun rankPrefs(durationSec: Int? = null) = RankPrefs(
         preferredHeight = preferredHeight, minHeight = minHeight, languages = languages, allowCam = allowCam, preferHdr = preferHdr, durationSec = durationSec,
     )
